@@ -155,6 +155,15 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
 .cell .v{font:700 clamp(19px,4.6vw,26px)/1.1 ui-monospace,monospace;letter-spacing:-.02em}
 .cell.hot{background:rgba(123,30,43,.06);border-color:rgba(123,30,43,.2)}
 .cell.hot .v{color:var(--wine)}
+.led{margin:16px 0 0;display:flex;flex-direction:column;gap:9px}
+.lrow{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:baseline}
+.lrow .who{font:700 15px/1.3 ui-monospace,monospace;letter-spacing:.03em}
+.lrow .amt{font:600 14px/1.3 ui-monospace,monospace;color:var(--muted);white-space:nowrap}
+.lrow .tr{grid-column:1/-1;height:9px;border-radius:5px;background:rgba(43,27,24,.08);overflow:hidden}
+.lrow .tr i{display:block;height:100%;border-radius:5px;background:rgba(122,104,94,.55);
+  transition:width .5s cubic-bezier(.2,.7,.3,1)}
+.lrow.top .who{color:var(--wine)}
+.lrow.top .tr i{background:linear-gradient(90deg,var(--wine),#A33246)}
 .mline{font-size:15px;line-height:1.55;margin:14px 0 0;max-width:62ch}
 .mline b{font-weight:700}
 @media(max-width:560px){ .grid3{grid-template-columns:1fr 1fr} .grid3 .cell:last-child{grid-column:1/-1} }
@@ -205,6 +214,8 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
     <p class="sub2">Everyone knows what their own package costs. Almost nobody knows the house total.</p>
     <div class="grid3" id="mgrid"></div>
     <p class="mline" id="mtax"></p>
+    <div class="led" id="led" hidden></div>
+    <p class="mline" id="mpayer" hidden></p>
     <p class="mline" id="mspread"></p>
     <div class="btns"><button class="btn" id="shareBtn">Save as an image</button>
       <button class="btn ghost" id="linkBtn">Copy share link</button>
@@ -227,6 +238,8 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
       <div class="full"><label for="ppkg">Package</label><select id="ppkg"></select></div>
       <div><label for="pdate">Runs out on</label><input id="pdate" type="date"></div>
       <div><label for="pprice">Price, Rs</label><input id="pprice" type="number" min="0" step="1" inputmode="numeric"></div>
+      <div class="full"><label for="ppayer">Who actually pays for it</label>
+        <input id="ppayer" maxlength="14" placeholder="Me" autocomplete="off"></div>
     </div>
     <div class="btns">
       <button class="btn" id="addBtn">Put on the board</button>
@@ -326,6 +339,16 @@ function sorted(){
   return people.slice().sort(function(a,b){ return a.date-b.date });
 }
 function monthly(){ var t=0,i; for(i=0;i<people.length;i++) t+=people[i].price; return t }
+function ledger(){
+  var map={},order=[],i,k;
+  for(i=0;i<people.length;i++){
+    k=String(people[i].payer||"").trim().slice(0,14) || "Not said";
+    if(!Object.prototype.hasOwnProperty.call(map,k)){ map[k]=0; order.push(k) }
+    map[k]+=people[i].price;
+  }
+  order.sort(function(a,b){ return map[b]-map[a] });
+  return {map:map,order:order};
+}
 function money(){
   var P=$("moneyPanel");
   if(people.length<2){ P.hidden=true; return }
@@ -338,6 +361,21 @@ function money(){
   $("mtax").innerHTML="To actually land <b>"+rs(m)+"</b> of balance on those SIMs you have to load <b>"+
     rs(loadNeeded)+"</b>. The difference, "+rs(tax)+" a month, is taken as advance income tax the moment "+
     "the load hits the number, before you have used a single megabyte.";
+  var L=ledger(), lh="", i2, host=$("led");
+  if(L.order.length>1 && m>0){
+    for(i2=0;i2<L.order.length;i2++){
+      var who=L.order[i2], amt=L.map[who], pc=Math.round(amt/m*100);
+      lh+='<div class="lrow'+(i2===0?" top":"")+'"><div class="who">'+safe(who)+'</div>'+
+          '<div class="amt">'+rs(amt)+' / month &middot; '+pc+'%</div>'+
+          '<div class="tr"><i style="width:'+pc+'%"></i></div></div>';
+    }
+    host.innerHTML=lh; host.hidden=false;
+    var t0=L.order[0], a0=L.map[t0];
+    $("mpayer").innerHTML=safe(t0)+" carries <b>"+Math.round(a0/m*100)+"%</b> of this house, "+
+      rs(a0*12)+" a year. The line on your ticket is never really about dates. "+
+      "It is about who ends up paying for all of them.";
+    $("mpayer").hidden=false;
+  } else { host.hidden=true; $("mpayer").hidden=true }
   var s=sorted(), spread=daysTo(s[s.length-1].date)-daysTo(s[0].date);
   $("mspread").innerHTML= spread<=1
     ? "Every date in the house falls together, which is the easy case. One top-up, one day to remember."
@@ -400,13 +438,14 @@ function safe(s){ return String(s).replace(/[&<>"]/g,function(c){
 var shared=false;
 function save(){ if(shared) return; try{ localStorage.setItem("loadexpress",
   JSON.stringify(people.map(function(p){ return {name:p.name,net:p.net,pkg:p.pkg,
-    code:p.code||"",price:p.price,date:p.date.getFullYear()+"-"+(p.date.getMonth()+1)+"-"+p.date.getDate()} }))) }catch(e){} }
+    code:p.code||"",payer:p.payer||"",price:p.price,date:p.date.getFullYear()+"-"+(p.date.getMonth()+1)+"-"+p.date.getDate()} }))) }catch(e){} }
 function load(){ try{
   var r=JSON.parse(localStorage.getItem("loadexpress")||"[]"), i, out=[];
   for(i=0;i<r.length;i++){ var d=parseD(r[i].date); if(!d||!NET[r[i].net]) continue;
     var pk=String(r[i].pkg).slice(0,30);
     out.push({name:String(r[i].name).slice(0,14),net:r[i].net,pkg:pk,
       code:String(r[i].code||codeFor(r[i].net,pk)).slice(0,16),
+      payer:String(r[i].payer||"").slice(0,14),
       price:Math.max(0,+r[i].price||0),date:d}) }
   people=out;
 }catch(e){ people=[] } }
@@ -442,19 +481,19 @@ function add(){
   if(!d){ hint("Pick the day the package runs out."); $("pdate").focus(); return }
   if(people.length>=12){ hint("Twelve numbers is enough for any house."); return }
   people.push({name:nm,net:$("pnet").value,pkg:pk,price:pr,date:d,
-    code:v>=0?PKG[v].c:""});
+    code:v>=0?PKG[v].c:"", payer:($("ppayer").value||"Me").trim().slice(0,14)||"Me"});
   $("pname").value=""; defDate(); hint(""); render();
 }
 function hint(t){ $("hint").textContent=t }
 function demo(){
   var base=today(), mk=function(off){ var d=new Date(base); d.setDate(d.getDate()+off); return d };
   people=[
-    {name:"Ammi",  net:"jazz", pkg:"Monthly Internet 5GB", price:350, date:mk(4),  code:"*117*30#"},
-    {name:"Abbu",  net:"zong", pkg:"Monthly Hybrid 6GB",   price:650, date:mk(11), code:"*3030#"},
-    {name:"Bilal", net:"ufone",pkg:"Super Card Plus",      price:449, date:mk(1),  code:"*250#"},
-    {name:"Me",    net:"jazz", pkg:"Monthly Premium 25GB", price:739, date:mk(19), code:"*2000#"}
+    {name:"Ammi",  net:"jazz", pkg:"Monthly Internet 5GB", price:350, date:mk(4),  code:"*117*30#", payer:"Me"},
+    {name:"Abbu",  net:"zong", pkg:"Monthly Hybrid 6GB",   price:650, date:mk(11), code:"*3030#",  payer:"Abbu"},
+    {name:"Bilal", net:"ufone",pkg:"Super Card Plus",      price:449, date:mk(1),  code:"*250#",   payer:"Me"},
+    {name:"Me",    net:"jazz", pkg:"Monthly Premium 25GB", price:739, date:mk(19), code:"*2000#",  payer:"Me"}
   ];
-  hint("That is a real family's month: four numbers, four different dates, Rs 2,188.");
+  hint("Four numbers, four different dates, and one person paying for three of them.");
   render();
 }
 /* ---------------- share by link, no account ---------------- */
@@ -468,7 +507,7 @@ function b64d(t){ t=String(t).replace(/-/g,"+").replace(/_/g,"/");
 function pack(){
   return b64e(people.map(function(q){
     return [String(q.name).replace(/[|~]/g,""),q.net,String(q.pkg).replace(/[|~]/g,""),
-      Math.round(q.price),
+      Math.round(q.price),String(q.payer||"").replace(/[|~]/g,""),
       q.date.getFullYear()+String(q.date.getMonth()+1).padStart(2,"0")+String(q.date.getDate()).padStart(2,"0")
     ].join("|") }).join("~"));
 }
@@ -477,13 +516,14 @@ function unpack(t){
   try{ raw=b64d(t) }catch(e){ return null }
   var parts=raw.split("~"), out=[], i;
   for(i=0;i<parts.length && out.length<12;i++){
-    var f=parts[i].split("|"); if(f.length<5) continue;
+    var f=parts[i].split("|"); if(f.length<6) continue;
     if(!NET[f[1]]) continue;
-    var y=+f[4].slice(0,4), mo=+f[4].slice(4,6), dd=+f[4].slice(6,8);
+    var y=+f[5].slice(0,4), mo=+f[5].slice(4,6), dd=+f[5].slice(6,8);
     var d=new Date(y,mo-1,dd); d.setHours(0,0,0,0);
     if(isNaN(d.getTime())||y<2000||y>2100) continue;
     var pl=String(f[2]).slice(0,30);
     out.push({name:String(f[0]).slice(0,14)||"?",net:f[1],pkg:pl,code:codeFor(f[1],pl),
+      payer:String(f[4]).slice(0,14),
       price:Math.max(0,Math.min(999999,+f[3]||0)),date:d});
   }
   return out.length?out:null;
@@ -704,6 +744,7 @@ function boot(){
 }
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else boot();
 window.__le={render:render,demo:demo,card:card,money:money,pack:pack,unpack:unpack,ics:ics,
+  ledger:ledger,
   sayText:sayText,poss:poss,
   get shared(){return shared},
   get list(){return people}, set list(v){people=v}};
