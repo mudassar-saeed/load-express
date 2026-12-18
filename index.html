@@ -186,6 +186,8 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
     <div class="grid3" id="mgrid"></div>
     <p class="mline" id="mtax"></p>
     <p class="mline" id="mspread"></p>
+    <div class="btns"><button class="btn" id="shareBtn">Share this board</button>
+      <button class="btn ghost" id="clearBtn">Clear the board</button></div>
     <p class="note">Advance income tax under Section 236 of the Income Tax Ordinance is deducted on every
       top-up, before the balance reaches the SIM. If you file a return, that part is adjustable against
       your income tax, so it is worth knowing the number.</p>
@@ -420,6 +422,79 @@ function demo(){
   hint("That is a real family's month: four numbers, four different dates, Rs 2,188.");
   render();
 }
+/* ---------------- shareable card ---------------- */
+function rr(x,a,b,w,h,r){ x.beginPath();
+  x.moveTo(a+r,b); x.arcTo(a+w,b,a+w,b+h,r); x.arcTo(a+w,b+h,a,b+h,r);
+  x.arcTo(a,b+h,a,b,r); x.arcTo(a,b,a+w,b,r); x.closePath() }
+function card(){
+  var S=1080, cv=document.createElement("canvas"); cv.width=S; cv.height=S;
+  var x=cv.getContext("2d"), s=sorted().slice(0,5), m=monthly(), yr=m*12;
+  x.fillStyle="#EFE4CC"; x.fillRect(0,0,S,S);
+  /* header */
+  x.fillStyle="#6E1A26"; x.fillRect(0,0,S,146);
+  x.fillStyle="#C9A227"; x.fillRect(0,140,S,6);
+  x.fillStyle="#F2D98B"; x.font="bold 54px Georgia,serif"; x.textBaseline="alphabetic";
+  x.fillText("Load Express",60,92);
+  x.fillStyle="rgba(245,237,220,.8)"; x.font="600 24px monospace"; x.textAlign="right";
+  x.fillText("PLATFORM 92",S-60,88); x.textAlign="left";
+  /* board */
+  var by=196, bh=116+s.length*94;
+  x.fillStyle="#17120F"; rr(x,56,by,968,bh,22); x.fill();
+  x.fillStyle="#F0B429"; x.font="600 23px monospace"; x.fillText("D E P A R T U R E S",92,by+56);
+  x.strokeStyle="rgba(243,231,206,.16)"; x.lineWidth=2;
+  x.beginPath(); x.moveTo(92,by+80); x.lineTo(988,by+80); x.stroke();
+  var i,ry=by+104;
+  for(i=0;i<s.length;i++){
+    var pr=s[i], k=daysTo(pr.date), st=statusOf(k);
+    var bg = st.r==="gone"?"rgba(200,16,46,.15)": st.r==="soon"?"rgba(240,180,41,.14)":"rgba(243,231,206,.05)";
+    x.fillStyle=bg; rr(x,92,ry,896,78,12); x.fill();
+    x.fillStyle="#F3E7CE"; x.font="bold 32px monospace";
+    x.fillText(String(pr.name).toUpperCase().slice(0,12),116,ry+36);
+    x.fillStyle="rgba(243,231,206,.45)"; x.font="400 20px monospace";
+    x.fillText(NET[pr.net].name+"  ·  "+rs(pr.price),116,ry+64);
+    x.textAlign="right";
+    x.fillStyle = st.c==="c"?"#FF7D8F": st.c==="b"?"#F0B429":"#79C7A0";
+    x.font="bold 26px monospace"; x.fillText(st.t,964,ry+36);
+    x.fillStyle="rgba(243,231,206,.55)"; x.font="400 21px monospace";
+    x.fillText(fmtD(pr.date),964,ry+64); x.textAlign="left";
+    ry+=94;
+  }
+  /* the number */
+  var ny=by+bh+34, nh=S-ny-116;
+  x.fillStyle="#F5EDDC"; rr(x,56,ny,968,nh,20); x.fill();
+  x.strokeStyle="rgba(43,27,24,.14)"; x.lineWidth=2; x.stroke();
+  x.fillStyle="#7A685E"; x.font="600 22px monospace";
+  x.fillText("WHAT THIS HOUSE SPENDS ON PACKAGES, A YEAR",92,ny+54);
+  x.fillStyle="#7B1E2B"; x.font="bold 92px monospace";
+  x.fillText(rs(yr),92,ny+146);
+  x.fillStyle="#2B1B18"; x.font="400 26px Georgia,serif";
+  x.fillText(people.length+" numbers · "+rs(m)+" every month",92,ny+192);
+  /* footer */
+  x.fillStyle="#7A685E"; x.font="600 23px monospace"; x.textAlign="center";
+  x.fillText("kitna-extra.netlify.app/load",S/2,S-52); x.textAlign="left";
+  return cv;
+}
+function share(){
+  if(people.length<1){ hint("Put somebody on the board first."); return }
+  var cv=card();
+  cv.toBlob(function(bl){
+    if(!bl){ hint("Could not make the image here. Try a screenshot."); return }
+    var f=null;
+    try{ f=new File([bl],"load-express.png",{type:"image/png"}) }catch(e){}
+    if(f && navigator.canShare && navigator.canShare({files:[f]}) && navigator.share){
+      navigator.share({files:[f],title:"Load Express"}).then(function(){hint("")},function(){dl(bl)});
+    } else dl(bl);
+  },"image/png");
+}
+function dl(bl){
+  try{
+    var u=URL.createObjectURL(bl), a=document.createElement("a");
+    a.href=u; a.download="load-express.png"; document.body.appendChild(a); a.click();
+    document.body.removeChild(a); setTimeout(function(){URL.revokeObjectURL(u)},4000);
+    hint("Saved as an image. Send it to the family group.");
+  }catch(e){ hint("Could not save it here. A screenshot works just as well.") }
+}
+
 function clock(){
   var d=new Date();
   $("clk").textContent=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
@@ -444,12 +519,16 @@ function boot(){
   $("ppkg").addEventListener("change",syncPrice);
   $("addBtn").addEventListener("click",add);
   $("demoBtn").addEventListener("click",demo);
+  $("shareBtn").addEventListener("click",share);
+  $("clearBtn").addEventListener("click",function(){
+    people=[]; hint("Board cleared."); render() });
   $("pname").addEventListener("keydown",function(e){ if(e.key==="Enter") add() });
   load(); clock(); setInterval(clock,20000);
   render();
 }
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else boot();
-window.__le={people:people,render:render,demo:demo,setFlap:setFlap,get list(){return people}};
+window.__le={render:render,demo:demo,card:card,money:money,
+  get list(){return people}, set list(v){people=v}};
 </script>
 </body>
 </html>
