@@ -224,6 +224,17 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
 .mline b{font-weight:700}
 @media(max-width:560px){ .grid3{grid-template-columns:1fr 1fr} .grid3 .cell:last-child{grid-column:1/-1} }
 .note{font-size:13px;color:var(--muted);margin:12px 0 0;line-height:1.5}
+.shint{color:var(--ink,#2B1B18);font-weight:600;min-height:1em}
+.shint:empty{margin:0}
+.btn.okd{background:#2F6B4F;border-color:#2F6B4F;color:#fff}
+.calbox{margin-top:12px;border:1px solid rgba(43,27,24,.16);border-radius:12px;padding:12px 14px;background:rgba(255,255,255,.35)}
+.calbox h3{margin:0 0 8px;font-size:14px}
+.calbox ul{list-style:none;margin:0;padding:0}
+.calbox li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed rgba(43,27,24,.14);font-size:14px}
+.calbox li:first-child{border-top:0}
+.calbox a.gc{white-space:nowrap;font-weight:600;color:#7B1E2B;text-decoration:none;border:1px solid rgba(123,30,43,.4);border-radius:8px;padding:5px 9px;font-size:13px}
+.calbox .icsl{margin-top:10px;font-size:13px}
+.calbox .icsl button{background:none;border:0;padding:0;color:#7B1E2B;text-decoration:underline;font:inherit;cursor:pointer}
 @media(max-width:560px){
   :root{--fw:22px;--fh:34px;--fs:22px}
   .f{grid-template-columns:1fr}
@@ -293,6 +304,8 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
       <button class="btn ghost" id="linkBtn">Copy share link</button>
       <button class="btn ghost" id="icsBtn">Add to my calendar</button>
       <button class="btn ghost" id="clearBtn">Clear the board</button></div>
+    <p class="note shint" id="shint" role="status" aria-live="polite"></p>
+    <div class="calbox" id="calBox" hidden></div>
     <p class="note">Renew opens your dialer with that network&rsquo;s code already typed, so you
       press call rather than hunting for the code. It behaves best on Android; on an iPhone you may
       have to type the code yourself, which is why it is printed on every row.</p>
@@ -464,6 +477,7 @@ function money(){
 
 /* ---------------- render ---------------- */
 function render(){
+  var cb=$("calBox"); if(cb) cb.hidden=true;
   var s=sorted(), i, host=$("rows");
   /* hero */
   var txt,line;
@@ -579,6 +593,12 @@ function add(){
   $("pname").value=""; defDate(); hint(""); render();
 }
 function hint(t){ $("hint").textContent=t }
+var shT=0;
+function shint(t){ var e=$("shint"); e.textContent=t; clearTimeout(shT);
+  if(t) shT=setTimeout(function(){ e.textContent="" },6000) }
+function flash(id,label){ var b=$(id), old=b.getAttribute("data-l")||b.textContent;
+  b.setAttribute("data-l",old); b.textContent=label; b.classList.add("okd");
+  clearTimeout(b._t); b._t=setTimeout(function(){ b.textContent=old; b.classList.remove("okd") },2200) }
 function demo(){
   var base=today(), mk=function(off){ var d=new Date(base); d.setDate(d.getDate()+off); return d };
   people=[
@@ -624,12 +644,24 @@ function unpack(t){
   return out.length?out:null;
 }
 function shareLink(){
-  if(!people.length){ hint("Put somebody on the board first."); return }
+  if(!people.length){ shint("Put somebody on the board first."); return }
   var url=location.origin+location.pathname+"#b="+pack();
-  var done=function(){ hint("Link copied. Paste it in the family group and they see this board.") };
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(url).then(done,function(){ showLink(url) });
-  } else showLink(url);
+  var done=function(){ flash("linkBtn","Copied \u2713");
+    shint("Link copied. Paste it in the family group and they see this board.") };
+  var fail=function(){
+    if(oldCopy(url)) done();
+    else { showLink(url); shint("Your browser would not copy it, so the link is shown at the top to copy by hand.") }
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext!==false){
+    try{ navigator.clipboard.writeText(url).then(done,fail) }catch(e){ fail() }
+  } else fail();
+}
+function oldCopy(t){
+  try{ var ta=document.createElement("textarea"); ta.value=t; ta.setAttribute("readonly","");
+    ta.style.position="fixed"; ta.style.top="-1000px"; document.body.appendChild(ta);
+    ta.select(); ta.setSelectionRange(0,t.length);
+    var ok=document.execCommand&&document.execCommand("copy"); document.body.removeChild(ta); return !!ok
+  }catch(e){ return false }
 }
 function showLink(u){
   var b=$("banner"); b.hidden=false;
@@ -1037,8 +1069,7 @@ function ics(){
     L.push("DTSTART:"+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+"T090000");
     L.push("DURATION:PT30M");
     /* the 29th to 31st do not exist every month: fall back to the month's last day */
-    var md=d.getDate(), bd=[]; for(var z=28;z<=md;z++) bd.push(z);
-    L.push(md>28?"RRULE:FREQ=MONTHLY;BYMONTHDAY="+bd.join(",")+";BYSETPOS=-1":"RRULE:FREQ=MONTHLY");
+    L.push(rule(d));
     L.push(fold("SUMMARY:"+icsEsc(sum)));
     L.push(fold("DESCRIPTION:"+icsEsc(des)));
     L.push("BEGIN:VALARM","TRIGGER:-P1D","ACTION:DISPLAY");
@@ -1048,15 +1079,42 @@ function ics(){
   L.push("END:VCALENDAR");
   return L.join("\r\n")+"\r\n";
 }
+function rule(d){ var md=d.getDate(), bd=[]; for(var z=28;z<=md;z++) bd.push(z);
+  return md>28?"RRULE:FREQ=MONTHLY;BYMONTHDAY="+bd.join(",")+";BYSETPOS=-1":"RRULE:FREQ=MONTHLY" }
+function gcal(q){
+  var d=q.date, y=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate());
+  var t=poss(q.name)+" package runs out ("+NET[q.net].name+", "+rs(q.price)+")";
+  var de=q.pkg+(q.code?". Renew with "+q.code:"")+". From Load Express.";
+  var tz=""; try{ tz=Intl.DateTimeFormat().resolvedOptions().timeZone||"" }catch(e){}
+  return "https://calendar.google.com/calendar/render?action=TEMPLATE"+
+    "&text="+encodeURIComponent(t)+"&dates="+y+"T090000/"+y+"T093000"+
+    "&details="+encodeURIComponent(de)+"&recur="+encodeURIComponent(rule(d))+
+    (tz?"&ctz="+encodeURIComponent(tz):"");
+}
+function calPanel(){
+  var c=$("calBox");
+  if(!people.length){ c.hidden=true; shint("Put somebody on the board first."); return }
+  if(!c.hidden){ c.hidden=true; return }
+  var s=sorted(), h='<h3>Add each one to Google Calendar</h3><ul>';
+  for(var i=0;i<s.length;i++){
+    h+='<li><span>'+safe(s[i].name)+' &middot; every month on the '+ordn(s[i].date.getDate())+'</span>'+
+       '<a class="gc" target="_blank" rel="noopener" href="'+safe(gcal(s[i]))+'">Add to Google</a></li>';
+  }
+  h+='</ul><div class="icsl">On an iPhone or Outlook? <button type="button" id="icsDl">Download a calendar file</button> with all of them and a reminder the day before.</div>';
+  c.innerHTML=h; c.hidden=false;
+  $("icsDl").addEventListener("click",saveIcs);
+  shint("Each one opens Google Calendar with the date filled in. Press Save there.");
+}
+function ordn(n){ var v=n%100; return n+((v>10&&v<14)?"th":["th","st","nd","rd"][n%10]||"th") }
 function saveIcs(){
-  if(!people.length){ hint("Put somebody on the board first."); return }
+  if(!people.length){ shint("Put somebody on the board first."); return }
   try{
     var bl=new Blob([ics()],{type:"text/calendar;charset=utf-8"});
     var u=URL.createObjectURL(bl), a=document.createElement("a");
     a.href=u; a.download="load-express.ics"; document.body.appendChild(a); a.click();
     document.body.removeChild(a); setTimeout(function(){URL.revokeObjectURL(u)},4000);
-    hint("Calendar file saved. Open it and your phone will warn you a day before each one, every month.");
-  }catch(e){ hint("Could not make the calendar file on this browser.") }
+    shint("Calendar file saved. Open it and your phone will warn you a day before each one, every month.");
+  }catch(e){ shint("Could not make the calendar file on this browser.") }
 }
 
 /* ---------------- shareable card ---------------- */
@@ -1064,8 +1122,8 @@ function rr(x,a,b,w,h,r){ x.beginPath();
   x.moveTo(a+r,b); x.arcTo(a+w,b,a+w,b+h,r); x.arcTo(a+w,b+h,a,b+h,r);
   x.arcTo(a,b+h,a,b,r); x.arcTo(a,b,a+w,b,r); x.closePath() }
 function card(){
-  var S=1080, cv=document.createElement("canvas"); cv.width=S; cv.height=S;
-  var x=cv.getContext("2d"), s=sorted().slice(0,5), m=monthly(), yr=m*12;
+  var S=1080, Z=2, cv=document.createElement("canvas"); cv.width=S*Z; cv.height=S*Z;
+  var x=cv.getContext("2d"); x.scale(Z,Z); x.imageSmoothingQuality="high"; var s=sorted().slice(0,5), m=monthly(), yr=m*12;
   x.fillStyle="#EFE4CC"; x.fillRect(0,0,S,S);
   /* header */
   x.fillStyle="#6E1A26"; x.fillRect(0,0,S,146);
@@ -1113,14 +1171,14 @@ function card(){
   return cv;
 }
 function share(){
-  if(people.length<1){ hint("Put somebody on the board first."); return }
+  if(people.length<1){ shint("Put somebody on the board first."); return }
   var cv=card();
   cv.toBlob(function(bl){
-    if(!bl){ hint("Could not make the image here. Try a screenshot."); return }
+    if(!bl){ shint("Could not make the image here. Try a screenshot."); return }
     var f=null;
     try{ f=new File([bl],"load-express.png",{type:"image/png"}) }catch(e){}
     if(f && navigator.canShare && navigator.canShare({files:[f]}) && navigator.share){
-      navigator.share({files:[f],title:"Load Express"}).then(function(){hint("")},function(){dl(bl)});
+      navigator.share({files:[f],title:"Load Express"}).then(function(){shint("")},function(){dl(bl)});
     } else dl(bl);
   },"image/png");
 }
@@ -1129,8 +1187,9 @@ function dl(bl){
     var u=URL.createObjectURL(bl), a=document.createElement("a");
     a.href=u; a.download="load-express.png"; document.body.appendChild(a); a.click();
     document.body.removeChild(a); setTimeout(function(){URL.revokeObjectURL(u)},4000);
-    hint("Saved as an image. Send it to the family group.");
-  }catch(e){ hint("Could not save it here. A screenshot works just as well.") }
+    flash("shareBtn","Saved \u2713");
+    shint("Saved as a sharp 2160 pixel image. Send it to the family group.");
+  }catch(e){ shint("Could not save it here. A screenshot works just as well.") }
 }
 
 function clock(){
@@ -1165,7 +1224,7 @@ function boot(){
     preview=false; people=[]; hint("Board cleared."); render(); save() });
   $("pname").addEventListener("keydown",function(e){ if(e.key==="Enter") add() });
   $("linkBtn").addEventListener("click",shareLink);
-  $("icsBtn").addEventListener("click",saveIcs);
+  $("icsBtn").addEventListener("click",calPanel);
   $("runBtn").addEventListener("click",runMonth);
   if(canSpeak()){ $("spkBtn").hidden=false; $("spkBtn").addEventListener("click",announce) }
   if(!readHash()) load();
@@ -1173,7 +1232,7 @@ function boot(){
   render();
 }
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else boot();
-window.__le={render:render,demo:demo,card:card,money:money,pack:pack,unpack:unpack,ics:ics,
+window.__le={gcal:gcal,calPanel:calPanel,shareLink:shareLink,render:render,demo:demo,card:card,money:money,pack:pack,unpack:unpack,ics:ics,
   get preview(){return preview},
   runMonth:runMonth,buildJourney:buildJourney,J:J,place:place,rest:rest,
   ledger:ledger,
