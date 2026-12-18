@@ -736,8 +736,8 @@ function defs(){
 }
 /* a carriage, drawn around its own centre, front pointing right */
 function carSvg(i,col,name,k){
-  var L=J.Lc, w=J.Wc, h=w/2, x=-L/2, v="", j, vw=Math.round(6*k), vh=Math.max(3,Math.round(3.6*k));
-  for(j=-1;j<=1;j++) v+='<rect x="'+f1(j*L*.3-vw/2)+'" y="'+f1(-vh/2)+'" width="'+vw+'" height="'+vh+
+  var L=J.Lc, w=J.Wc, h=w/2, x=-L/2, v="", j, vw=Math.round(4*k), vh=Math.max(3,Math.round(3.6*k));
+  for(j=-1;j<=1;j+=2) v+='<rect x="'+f1(j*L*.38-vw/2)+'" y="'+f1(-vh/2)+'" width="'+vw+'" height="'+vh+
     '" rx="1" fill="#8F8674" stroke="#6E6656" stroke-width=".5"/>';
   var fs=Math.max(7,Math.round(7.4*k)), nm=svgEsc(String(name).slice(0,L>52?7:5).toUpperCase());
   return '<g id="car'+i+'" class="veh">'+
@@ -853,8 +853,8 @@ function buildJourney(){
     var nose=Math.max(prev,sdd+offs[i]); prev=nose;
     J.stops.push({s:sdd,nose:nose,p:q}); J.drop.push(null);
     lvl = sdd-lastS < 64*k ? lvl+1 : 0; lastS=sdd;
-    var lp=beside(sdd,hb+6*k,-1), np=beside(sdd,hb+17*k+lvl*13*k,-1), col=NET[q.net].c;
-    st+='<g><line x1="'+f1(lp.p.x)+'" y1="'+f1(lp.p.y)+'" x2="'+f1(lp.x)+'" y2="'+f1(lp.y)+'" stroke="'+col+'" stroke-width="1.4" opacity=".7"/>'+
+    var lp=beside(sdd,hb+6*k,-1), le=beside(sdd,hb-1,-1), np=beside(sdd,hb+17*k+lvl*13*k,-1), col=NET[q.net].c;
+    st+='<g><line x1="'+f1(le.x)+'" y1="'+f1(le.y)+'" x2="'+f1(lp.x)+'" y2="'+f1(lp.y)+'" stroke="'+col+'" stroke-width="1.4" opacity=".7"/>'+
       '<circle class="lamp" id="lamp'+i+'" cx="'+f1(lp.x)+'" cy="'+f1(lp.y)+'" r="'+f1(4.4*k)+'" fill="#2A221D" stroke="'+col+'" stroke-width="2"/>'+
       '<text x="'+f1(np.x)+'" y="'+f1(np.y+4*k)+'" text-anchor="'+anchor(np.nx)+'" font-size="'+f1(11*k)+
         '" font-weight="700" fill="#F3E7CE">'+svgEsc(q.name)+'</text></g>';
@@ -917,7 +917,7 @@ function runMonth(){
   $("runBtn").disabled=true;
   place(J.Sdep);
   function frame(now){
-    var e=now-t0, k, seg=null;
+    var e=Math.max(0,now-t0), k, seg=null;
     for(k=0;k<segs.length;k++) if(e>=segs[k].s && e<segs[k].s+segs[k].d){ seg=segs[k]; break }
     if(seg){
       if(seg.m){ var u=(e-seg.s)/seg.d; u=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
