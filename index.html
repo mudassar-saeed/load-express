@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Load Express — the departure board for your family's mobile packages</title>
+<meta name="description" content="Mum's package runs out, then Dad's, then my little brother's. Load Express puts every number in the house on one departure board, so you know who is next and what the month actually costs.">
+<meta name="theme-color" content="#2B1B18">
+<meta property="og:title" content="Load Express">
+<meta property="og:description" content="A departure board for your family's mobile packages. Who runs out next, and what the month really costs.">
+<meta property="og:type" content="website">
+<style>
+:root{
+  --ink:#2B1B18; --wine:#7B1E2B; --wine2:#5E141F; --cream:#F5EDDC; --paper:#EFE4CC;
+  --gold:#C9A227; --amber:#F0B429; --board:#17120F; --flap:#221B16; --flapink:#F3E7CE;
+  --line:rgba(43,27,24,.16); --muted:#7A685E; --ok:#2E7D5B; --warn:#C8102E;
+  --fw:30px; --fh:46px; --fs:30px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;overflow-x:hidden;max-width:100%}
+body{
+  background:var(--paper);
+  background-image:radial-gradient(circle at 18% 12%,rgba(255,255,255,.55),transparent 55%),
+    radial-gradient(circle at 82% 78%,rgba(123,30,43,.05),transparent 50%);
+  color:var(--ink);
+  font:400 17px/1.55 ui-serif,Georgia,"Times New Roman",serif;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1040px;margin:0 auto;padding:0 18px}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+/* ---------- ticket header ---------- */
+.tick{margin:18px auto 0;max-width:1040px;background:var(--cream);
+  border-radius:14px;overflow:hidden;box-shadow:0 18px 40px -22px rgba(43,27,24,.6),0 2px 0 rgba(255,255,255,.7) inset}
+.tick .bar{background:linear-gradient(180deg,var(--wine),var(--wine2));
+  color:var(--cream);padding:16px 22px;display:flex;justify-content:space-between;align-items:center;
+  border-bottom:3px solid var(--gold)}
+.tick .bar h1{font-size:clamp(23px,5.4vw,31px);color:#F2D98B;letter-spacing:.01em}
+.tick .bar .no{font-size:13px;opacity:.85;letter-spacing:.09em}
+.tick .body{padding:18px 22px 20px}
+.lede{font-size:clamp(16px,3.6vw,19px);line-height:1.5;margin:0 0 14px;max-width:62ch}
+.quote{border-left:3px solid var(--gold);padding:2px 0 2px 14px;margin:0 0 16px;
+  font-style:italic;font-size:clamp(16px,3.8vw,20px);line-height:1.45;max-width:54ch}
+.quote cite{display:block;font-style:normal;font-size:12.5px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--muted);margin-top:7px}
+
+/* ---------- split flap ---------- */
+.sfrow{display:flex;flex-wrap:nowrap;gap:2px}
+.sf{position:relative;width:var(--fw);height:var(--fh);flex:0 0 auto;perspective:300px;
+  font:700 var(--fs)/var(--fh) ui-monospace,SFMono-Regular,Menlo,monospace}
+.sf.sp{width:calc(var(--fw) * .5);}
+.sf .h{position:absolute;left:0;width:100%;height:50%;overflow:hidden;background:var(--flap);
+  color:var(--flapink);display:flex;justify-content:center;backface-visibility:hidden;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.5)}
+.sf .h span{display:block;height:var(--fh);line-height:var(--fh)}
+.sf .t{top:0;align-items:flex-start;border-radius:4px 4px 0 0}
+.sf .t span{margin-top:0}
+.sf .b{bottom:0;align-items:flex-end;border-radius:0 0 4px 4px}
+.sf .b span{margin-bottom:0}
+.sf .t:after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:rgba(0,0,0,.75)}
+.sf .t{background:linear-gradient(180deg,#2A221C,#1C1612)}
+.sf .b{background:linear-gradient(180deg,#191410,#241D17)}
+.sf .fold{position:absolute;left:0;width:100%;height:50%;overflow:hidden;
+  display:flex;justify-content:center;color:var(--flapink);z-index:3;backface-visibility:hidden}
+.sf .fold span{display:block;height:var(--fh);line-height:var(--fh)}
+.sf .ft{top:0;align-items:flex-start;transform-origin:50% 100%;
+  background:linear-gradient(180deg,#2A221C,#1C1612);border-radius:4px 4px 0 0}
+.sf .fb{bottom:0;align-items:flex-end;transform-origin:50% 0;
+  background:linear-gradient(180deg,#191410,#241D17);border-radius:0 0 4px 4px}
+
+/* ---------- the board ---------- */
+.boardwrap{margin:26px 0 0;perspective:1400px}
+.board{background:linear-gradient(180deg,#1E1813,#12100D);border-radius:16px;
+  padding:16px 14px 18px;box-shadow:0 30px 60px -30px rgba(0,0,0,.85),
+    0 1px 0 rgba(255,255,255,.08) inset,0 -3px 0 rgba(0,0,0,.5) inset;
+  border:1px solid #0A0807;transform:rotateX(2.2deg);transform-style:preserve-3d}
+.bhead{display:flex;justify-content:space-between;align-items:center;
+  padding:0 4px 12px;border-bottom:1px solid rgba(243,231,206,.14);margin-bottom:12px}
+.bhead .ttl{color:var(--amber);font:700 12.5px/1 ui-monospace,monospace;letter-spacing:.22em}
+.bhead .clk{color:rgba(243,231,206,.6);font:600 12.5px/1 ui-monospace,monospace;letter-spacing:.1em}
+.next{padding:2px 4px 16px}
+.next .lbl{color:rgba(243,231,206,.52);font:600 11px/1 ui-monospace,monospace;
+  letter-spacing:.2em;margin-bottom:9px}
+.heroline{margin-top:11px;color:var(--amber);font:600 14.5px/1.45 ui-monospace,monospace;
+  letter-spacing:.04em}
+.heroline .d{color:rgba(243,231,206,.5);font-weight:400}
+.row .x{position:absolute;top:7px;right:7px;width:24px;height:24px;border:0;cursor:pointer;
+  background:transparent;color:rgba(243,231,206,.3);font:400 17px/1 ui-monospace,monospace;
+  border-radius:6px;padding:0}
+.row .x:hover{color:#FF7D8F;background:rgba(255,125,143,.1)}
+.row{position:relative}
+.rows{display:flex;flex-direction:column;gap:7px}
+.row{display:grid;grid-template-columns:1.25fr .7fr .6fr;gap:8px;align-items:center;
+  padding:11px 12px;border-radius:9px;background:rgba(243,231,206,.045);
+  border:1px solid rgba(243,231,206,.07)}
+.row.soon{background:rgba(240,180,41,.1);border-color:rgba(240,180,41,.28)}
+.row.gone{background:rgba(200,16,46,.11);border-color:rgba(200,16,46,.3)}
+.row .nm{color:var(--flapink);font:700 15.5px/1.2 ui-monospace,monospace;letter-spacing:.04em;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .sub{color:rgba(243,231,206,.45);font:400 11.5px/1.3 ui-monospace,monospace;
+  letter-spacing:.03em;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .dt{color:rgba(243,231,206,.72);font:600 13px/1.2 ui-monospace,monospace;text-align:right;letter-spacing:.03em}
+.row .st{font:700 12px/1.2 ui-monospace,monospace;text-align:right;letter-spacing:.07em}
+.st.a{color:#79C7A0}.st.b{color:var(--amber)}.st.c{color:#FF7D8F}
+.empty{color:rgba(243,231,206,.42);font:400 14px/1.6 ui-serif,Georgia,serif;
+  text-align:center;padding:26px 12px;font-style:italic}
+.plat{display:flex;justify-content:space-between;align-items:center;
+  margin-top:14px;padding:11px 12px 0;border-top:1px solid rgba(243,231,206,.12);
+  color:rgba(243,231,206,.5);font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.16em}
+
+/* ---------- panels ---------- */
+.panel{background:var(--cream);border-radius:14px;padding:20px 20px 22px;margin:22px 0 0;
+  box-shadow:0 14px 34px -24px rgba(43,27,24,.55)}
+.panel h2{font-size:clamp(19px,4.4vw,23px);margin-bottom:5px}
+.panel .sub2{color:var(--muted);font-size:14.5px;margin:0 0 16px;max-width:60ch}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f .full{grid-column:1/-1}
+label{display:block;font:600 11.5px/1 ui-monospace,monospace;letter-spacing:.11em;
+  text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+input,select{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:9px;
+  background:#FFFDF7;color:var(--ink);font:600 16px/1.2 ui-monospace,monospace;appearance:none}
+select{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='11' height='7'><path d='M1 1l4.5 4.5L10 1' stroke='%237A685E' stroke-width='1.8' fill='none' stroke-linecap='round'/></svg>");
+  background-repeat:no-repeat;background-position:right 13px center}
+input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 3px rgba(123,30,43,.13)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:13px 20px;border:0;border-radius:10px;cursor:pointer;
+  background:linear-gradient(180deg,var(--wine),var(--wine2));color:#F7E9C8;
+  font:700 15px/1 ui-serif,Georgia,serif;letter-spacing:.02em;
+  box-shadow:0 8px 18px -10px rgba(94,20,31,.9)}
+.btn:active{transform:translateY(1px)}
+.btn.ghost{background:transparent;color:var(--wine);border:1.5px solid rgba(123,30,43,.35);box-shadow:none}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+.cell{background:#FFFDF7;border:1px solid var(--line);border-radius:11px;padding:14px 13px}
+.cell .k{font:600 10.5px/1.3 ui-monospace,monospace;letter-spacing:.11em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:7px}
+.cell .v{font:700 clamp(19px,4.6vw,26px)/1.1 ui-monospace,monospace;letter-spacing:-.02em}
+.cell.hot{background:rgba(123,30,43,.06);border-color:rgba(123,30,43,.2)}
+.cell.hot .v{color:var(--wine)}
+.mline{font-size:15px;line-height:1.55;margin:14px 0 0;max-width:62ch}
+.mline b{font-weight:700}
+@media(max-width:560px){ .grid3{grid-template-columns:1fr 1fr} .grid3 .cell:last-child{grid-column:1/-1} }
+.note{font-size:13px;color:var(--muted);margin:12px 0 0;line-height:1.5}
+@media(max-width:560px){
+  :root{--fw:22px;--fh:34px;--fs:22px}
+  .f{grid-template-columns:1fr}
+  .row{grid-template-columns:1fr .62fr;gap:6px}
+  .row .dt{grid-column:2;text-align:right}
+  .row .st{grid-column:2;text-align:right;margin-top:2px}
+  .wrap{padding:0 13px}
+  .tick{margin-top:12px;border-radius:12px}
+  .tick .bar,.tick .body{padding-left:16px;padding-right:16px}
+}
+</style>
+</head>
+<body>
+
+<div class="tick">
+  <div class="bar"><h1>Load Express</h1><span class="no">PLATFORM 92</span></div>
+  <div class="body">
+    <p class="quote">Mum&rsquo;s package runs out, then Dad&rsquo;s, then my little brother&rsquo;s. Every single month.
+      <cite>Overheard on the platform</cite></p>
+    <p class="lede">So put the whole house on one board. Every number, every expiry, in the order they run out.
+      Then find out what the month actually costs, which nobody in your family has ever added up.</p>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="boardwrap">
+    <div class="board">
+      <div class="bhead"><span class="ttl">DEPARTURES</span><span class="clk mono" id="clk">--:--</span></div>
+      <div class="next">
+        <div class="lbl">NEXT TO RUN OUT</div>
+        <div class="sfrow" id="hero"></div>
+        <div class="heroline" id="heroline"></div>
+      </div>
+      <div class="rows" id="rows"></div>
+      <div class="plat"><span id="pcount">0 NUMBERS</span><span id="ptot">RS 0 / MONTH</span></div>
+    </div>
+  </div>
+
+  <div class="panel" id="moneyPanel" hidden>
+    <h2>The month nobody adds up</h2>
+    <p class="sub2">Everyone knows what their own package costs. Almost nobody knows the house total.</p>
+    <div class="grid3" id="mgrid"></div>
+    <p class="mline" id="mtax"></p>
+    <p class="mline" id="mspread"></p>
+    <p class="note">Advance income tax under Section 236 of the Income Tax Ordinance is deducted on every
+      top-up, before the balance reaches the SIM. If you file a return, that part is adjustable against
+      your income tax, so it is worth knowing the number.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Add someone in the house</h2>
+    <p class="sub2">Their name, their network, and the day the package runs out. The board sorts itself.</p>
+    <div class="f">
+      <div><label for="pname">Name</label><input id="pname" maxlength="14" placeholder="Ammi" autocomplete="off"></div>
+      <div><label for="pnet">Network</label><select id="pnet"></select></div>
+      <div class="full"><label for="ppkg">Package</label><select id="ppkg"></select></div>
+      <div><label for="pdate">Runs out on</label><input id="pdate" type="date"></div>
+      <div><label for="pprice">Price, Rs</label><input id="pprice" type="number" min="0" step="1" inputmode="numeric"></div>
+    </div>
+    <div class="btns">
+      <button class="btn" id="addBtn">Put on the board</button>
+      <button class="btn ghost" id="demoBtn">Show me an example family</button>
+    </div>
+    <p class="note" id="hint"></p>
+  </div>
+</div>
+
+<script>
+"use strict";
+var $=function(i){return document.getElementById(i)};
+var CH=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,.:'-/";
+
+/* ---------------- networks and real packages ---------------- */
+var NET={
+  jazz :{name:"JAZZ", bal:"*111#"},
+  zong :{name:"ZONG", bal:"*222#"},
+  ufone:{name:"UFONE",bal:"*124#"}
+};
+var PKG=[
+  {n:"jazz", l:"Monthly Internet 5GB",  p:350,  d:30, c:"*117*30#"},
+  {n:"jazz", l:"Monthly Hybrid 5GB",    p:599,  d:30, c:"*407#"},
+  {n:"jazz", l:"Monthly Premium 25GB",  p:739,  d:30, c:"*2000#"},
+  {n:"jazz", l:"Monthly Mega 12GB",     p:900,  d:30, c:"*117*31#"},
+  {n:"zong", l:"Monthly MBB 6GB",       p:500,  d:30, c:"*6464#"},
+  {n:"zong", l:"Monthly Hybrid 6GB",    p:650,  d:30, c:"*3030#"},
+  {n:"zong", l:"Monthly MBB 12GB",      p:1000, d:30, c:"*6464#"},
+  {n:"ufone",l:"Monthly Internet 4GB",  p:350,  d:30, c:"*3#"},
+  {n:"ufone",l:"Super Card Plus",       p:449,  d:30, c:"*250#"},
+  {n:"ufone",l:"Prime 1000 postpaid",   p:1000, d:30, c:"*336#"}
+];
+var WHT=0.15;              /* Section 236 advance income tax on every top-up */
+var people=[];
+
+/* ---------------- split flap ---------------- */
+function mkFlap(host,n){
+  host.innerHTML="";
+  var i,el;
+  for(i=0;i<n;i++){
+    el=document.createElement("div"); el.className="sf";
+    el.innerHTML='<div class="h t"><span> </span></div><div class="h b"><span> </span></div>';
+    el._c=" "; host.appendChild(el);
+  }
+}
+function setFlap(host,txt,stagger){
+  var kids=host.children, i, target=(txt||"").toUpperCase();
+  for(i=0;i<kids.length;i++){
+    (function(el,ch,idx){
+      if(el._c===ch) return;
+      setTimeout(function(){ flip(el,ch) }, idx*(stagger||34));
+    })(kids[i], target.charAt(i)||" ", i);
+  }
+}
+function flip(el,to){
+  var from=el._c; el._c=to;
+  var t=el.querySelector(".t span"), b=el.querySelector(".b span");
+  var ft=document.createElement("div"); ft.className="fold ft";
+  ft.innerHTML='<span>'+esc(from)+'</span>';
+  var fb=document.createElement("div"); fb.className="fold fb";
+  fb.innerHTML='<span>'+esc(to)+'</span>';
+  el.appendChild(ft); el.appendChild(fb);
+  t.textContent=to;                                  /* revealed as the top leaf falls */
+  fb.style.transform="rotateX(90deg)";
+  var a=ft.animate([{transform:"rotateX(0deg)"},{transform:"rotateX(-90deg)"}],
+        {duration:115,easing:"cubic-bezier(.4,0,.9,.45)",fill:"forwards"});
+  a.onfinish=function(){
+    if(ft.parentNode) ft.parentNode.removeChild(ft);
+    var c=fb.animate([{transform:"rotateX(90deg)"},{transform:"rotateX(0deg)"}],
+          {duration:115,easing:"cubic-bezier(.1,.55,.6,1)",fill:"forwards"});
+    c.onfinish=function(){ b.textContent=to; if(fb.parentNode) fb.parentNode.removeChild(fb) };
+  };
+}
+function esc(s){ return s==="&"?"&amp;":s==="<"?"&lt;":s===">"?"&gt;":s }
+
+/* ---------------- dates and model ---------------- */
+function today(){ var d=new Date(); d.setHours(0,0,0,0); return d }
+function parseD(s){ var p=(s||"").split("-"); if(p.length!==3) return null;
+  var d=new Date(+p[0],+p[1]-1,+p[2]); d.setHours(0,0,0,0);
+  return isNaN(d.getTime())?null:d }
+function daysTo(d){ return Math.round((d-today())/86400000) }
+function fmtD(d){ var M=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+  return (d.getDate()<10?"0":"")+d.getDate()+" "+M[d.getMonth()] }
+function rs(n){ return "Rs "+Math.round(n).toLocaleString("en-US") }
+function statusOf(k){
+  if(k<0)  return {t:"RAN OUT",  c:"c", r:"gone"};
+  if(k===0)return {t:"TODAY",    c:"c", r:"gone"};
+  if(k===1)return {t:"TOMORROW", c:"b", r:"soon"};
+  if(k<=3) return {t:k+" DAYS",  c:"b", r:"soon"};
+  return {t:k+" DAYS", c:"a", r:""};
+}
+function sorted(){
+  return people.slice().sort(function(a,b){ return a.date-b.date });
+}
+function monthly(){ var t=0,i; for(i=0;i<people.length;i++) t+=people[i].price; return t }
+function money(){
+  var P=$("moneyPanel");
+  if(people.length<2){ P.hidden=true; return }
+  P.hidden=false;
+  var m=monthly(), yr=m*12, loadNeeded=m/(1-WHT), tax=loadNeeded-m;
+  $("mgrid").innerHTML=
+    '<div class="cell"><div class="k">Every month</div><div class="v">'+rs(m)+'</div></div>'+
+    '<div class="cell"><div class="k">Every year</div><div class="v">'+rs(yr)+'</div></div>'+
+    '<div class="cell hot"><div class="k">Tax on top-ups, a year</div><div class="v">'+rs(tax*12)+'</div></div>';
+  $("mtax").innerHTML="To actually land <b>"+rs(m)+"</b> of balance on those SIMs you have to load <b>"+
+    rs(loadNeeded)+"</b>. The difference, "+rs(tax)+" a month, is taken as advance income tax the moment "+
+    "the load hits the number, before you have used a single megabyte.";
+  var s=sorted(), spread=daysTo(s[s.length-1].date)-daysTo(s[0].date);
+  $("mspread").innerHTML= spread<=1
+    ? "Every date in the house falls together, which is the easy case. One top-up, one day to remember."
+    : "Your "+people.length+" dates are spread across <b>"+spread+" days</b>. That is "+spread+
+      " days a month where somebody in the house has just run out or is about to, and a package that "+
+      "has run out does not stop the phone working. It falls back to standard per-megabyte rates, "+
+      "which is where the balance quietly goes.";
+}
+
+/* ---------------- render ---------------- */
+function render(){
+  var s=sorted(), i, host=$("rows");
+  /* hero */
+  var txt,line;
+  if(!s.length){ txt="NOBODY YET"; line=""; }
+  else{
+    var k0=daysTo(s[0].date), st0=statusOf(k0);
+    txt=s[0].name;
+    line=(k0<0?("ran out "+(-k0)+(k0===-1?" day":" days")+" ago"):
+          k0===0?"runs out today":
+          k0===1?"runs out tomorrow":("runs out in "+k0+" days"))+
+         ' <span class="d">&middot; '+safe(NET[s[0].net].name)+" &middot; "+rs(s[0].price)+"</span>";
+  }
+  setFlap($("hero"),pad(txt,HERON),30);
+  $("heroline").innerHTML=line;
+  /* rows */
+  if(!s.length){
+    host.innerHTML='<div class="empty">The board is empty. Add the first number below, '+
+      'or let me fill in an example family.</div>';
+  } else {
+    var h="";
+    for(i=0;i<s.length;i++){
+      var p=s[i], k=daysTo(p.date), st=statusOf(k);
+      h+='<div class="row '+st.r+'">'+
+         '<div><div class="nm">'+safe(p.name)+'</div>'+
+         '<div class="sub">'+safe(NET[p.net].name)+' &middot; '+safe(p.pkg)+'</div></div>'+
+         '<div class="dt">'+fmtD(p.date)+'<br><span style="opacity:.55">'+rs(p.price)+'</span></div>'+
+         '<div class="st '+st.c+'">'+st.t+'</div>'+
+         '<button class="x" data-i="'+i+'" aria-label="Remove '+safe(p.name)+'">&times;</button></div>';
+    }
+    host.innerHTML=h;
+    var xs=host.querySelectorAll(".x"),j;
+    for(j=0;j<xs.length;j++) xs[j].addEventListener("click",function(){
+      var nm=sorted()[+this.getAttribute("data-i")];
+      people=people.filter(function(q){ return q!==nm }); hint(""); render();
+    });
+  }
+  money();
+  $("pcount").textContent=people.length+(people.length===1?" NUMBER":" NUMBERS");
+  $("ptot").textContent=("RS "+Math.round(monthly()).toLocaleString("en-US")+" / MONTH");
+  save();
+}
+function pad(s,n){ s=(s||"").slice(0,n); while(s.length<n) s+=" "; return s }
+function safe(s){ return String(s).replace(/[&<>"]/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c] }) }
+
+/* ---------------- storage ---------------- */
+function save(){ try{ localStorage.setItem("loadexpress",
+  JSON.stringify(people.map(function(p){ return {name:p.name,net:p.net,pkg:p.pkg,
+    price:p.price,date:p.date.getFullYear()+"-"+(p.date.getMonth()+1)+"-"+p.date.getDate()} }))) }catch(e){} }
+function load(){ try{
+  var r=JSON.parse(localStorage.getItem("loadexpress")||"[]"), i, out=[];
+  for(i=0;i<r.length;i++){ var d=parseD(r[i].date); if(!d||!NET[r[i].net]) continue;
+    out.push({name:String(r[i].name).slice(0,14),net:r[i].net,pkg:String(r[i].pkg).slice(0,30),
+      price:Math.max(0,+r[i].price||0),date:d}) }
+  people=out;
+}catch(e){ people=[] } }
+
+/* ---------------- form ---------------- */
+var HERON=16;
+function fillNets(){
+  var h="",k; for(k in NET) h+='<option value="'+k+'">'+NET[k].name+'</option>';
+  $("pnet").innerHTML=h;
+}
+function fillPkgs(){
+  var n=$("pnet").value,h="",i;
+  for(i=0;i<PKG.length;i++) if(PKG[i].n===n)
+    h+='<option value="'+i+'">'+PKG[i].l+' &middot; Rs '+PKG[i].p+'</option>';
+  h+='<option value="-1">Something else</option>';
+  $("ppkg").innerHTML=h; syncPrice();
+}
+function syncPrice(){
+  var v=+$("ppkg").value;
+  if(v>=0){ $("pprice").value=PKG[v].p; }
+}
+function defDate(){
+  var d=new Date(); d.setDate(d.getDate()+30);
+  $("pdate").value=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function add(){
+  var nm=($("pname").value||"").trim().slice(0,14);
+  var d=parseD($("pdate").value);
+  var pr=Math.max(0,Math.round(+$("pprice").value||0));
+  var v=+$("ppkg").value;
+  var pk=v>=0?PKG[v].l:"Own package";
+  if(!nm){ hint("Give them a name first, even just Ammi or Abbu."); $("pname").focus(); return }
+  if(!d){ hint("Pick the day the package runs out."); $("pdate").focus(); return }
+  if(people.length>=12){ hint("Twelve numbers is enough for any house."); return }
+  people.push({name:nm,net:$("pnet").value,pkg:pk,price:pr,date:d});
+  $("pname").value=""; defDate(); hint(""); render();
+}
+function hint(t){ $("hint").textContent=t }
+function demo(){
+  var base=today(), mk=function(off){ var d=new Date(base); d.setDate(d.getDate()+off); return d };
+  people=[
+    {name:"Ammi",  net:"jazz", pkg:"Monthly Internet 5GB", price:350, date:mk(4)},
+    {name:"Abbu",  net:"zong", pkg:"Monthly Hybrid 6GB",   price:650, date:mk(11)},
+    {name:"Bilal", net:"ufone",pkg:"Super Card Plus",      price:449, date:mk(1)},
+    {name:"Me",    net:"jazz", pkg:"Monthly Premium 25GB", price:739, date:mk(19)}
+  ];
+  hint("That is a real family's month: four numbers, four different dates, Rs 2,188.");
+  render();
+}
+function clock(){
+  var d=new Date();
+  $("clk").textContent=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+}
+
+/* ---------------- boot ---------------- */
+function fitHero(){
+  var host=$("hero"), avail=host.parentNode.clientWidth||340;
+  var n = avail>=620?20:avail>=500?17:avail>=400?15:13;
+  var fw = Math.floor((avail+2)/n)-2; fw=Math.max(15,Math.min(34,fw));
+  host.style.setProperty("--fw",fw+"px");
+  host.style.setProperty("--fs",Math.round(fw*1.0)+"px");
+  host.style.setProperty("--fh",Math.round(fw*1.5)+"px");
+  HERON=n; mkFlap(host,n);
+}
+function boot(){
+  fitHero();
+  var rt; window.addEventListener("resize",function(){
+    clearTimeout(rt); rt=setTimeout(function(){ fitHero(); render() },180) });
+  fillNets(); fillPkgs(); defDate();
+  $("pnet").addEventListener("change",fillPkgs);
+  $("ppkg").addEventListener("change",syncPrice);
+  $("addBtn").addEventListener("click",add);
+  $("demoBtn").addEventListener("click",demo);
+  $("pname").addEventListener("keydown",function(e){ if(e.key==="Enter") add() });
+  load(); clock(); setInterval(clock,20000);
+  render();
+}
+if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else boot();
+window.__le={people:people,render:render,demo:demo,setFlap:setFlap,get list(){return people}};
+</script>
+</body>
+</html>
