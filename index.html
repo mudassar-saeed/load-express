@@ -165,6 +165,10 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
 #jsvg .dt text{fill:rgba(243,231,206,.4)}
 #jsvg .dt.mon text{fill:#C9A227;font-weight:700}
 #jsvg .dt.now text{fill:#C9A227;font-weight:700}
+#jsvg .nowring{fill:none;stroke:#C9A227;stroke-width:1.4;transform-box:fill-box;transform-origin:center;
+  animation:nowp 2.2s ease-out infinite}
+@keyframes nowp{0%{opacity:.9;transform:scale(.6)}100%{opacity:0;transform:scale(1.5)}}
+@media(prefers-reduced-motion:reduce){ #jsvg .nowring{animation:none;opacity:.7} }
 #jsvg .dt.past line{stroke:rgba(201,162,39,.8)}
 #jsvg .dt.past text{fill:rgba(243,231,206,.88)}
 
@@ -652,10 +656,12 @@ function f1(v){ return Math.round(v*10)/10 }
    half circle bends, with a gentle S curve along every row. Each point carries
    its distance along the line, so anything can be placed by "how far". */
 function trackShape(W,need,k){
-  var G=Math.round(112*k), R=G/2, pad=Math.round(40*k), A=6*k,
-      xa=R+pad, xb=Math.max(R+pad+60,W-R-pad), lane=xb-xa,
-      top=Math.round(50*k), step=3, pts=[], L, j, i;
-  for(L=1;L<12;L++) if(L*lane+(L-1)*Math.PI*R>=need) break;
+  /* always four rows and three bends; the bends grow (up to a point) when a
+     narrow screen needs more track to fit the whole month */
+  var L=4, pad=Math.round(40*k), A=7*k, step=3, pts=[], j, i,
+      R=(need-L*(W-2*pad))/((L-1)*Math.PI-2*L);
+  R=Math.max(58*k,Math.min(80*k,(W-2*pad-60)/2,R));
+  var G=2*R, xa=R+pad, xb=W-R-pad, lane=xb-xa, top=Math.round(58*k);
   for(j=0;j<L;j++){
     var y0=top+j*G, dir=j%2?-1:1, m=Math.ceil(lane/step);
     for(i=0;i<=m;i++){
@@ -675,7 +681,7 @@ function trackShape(W,need,k){
     s+=Math.sqrt(Math.pow(pts[i].x-pts[i-1].x,2)+Math.pow(pts[i].y-pts[i-1].y,2));
     pts[i].s=s;
   }
-  return {pts:pts,len:s,H:top+(L-1)*G+Math.round(54*k)};
+  return {pts:pts,len:s};
 }
 function at(s){
   var p=J.pts, a=0, b=p.length-1, m;
@@ -785,21 +791,29 @@ function stopRun(){
   var b=$("runBtn"); if(b) b.disabled=false;
 }
 function buildJourney(){
-  var sec=$("journey"), s=sorted(), svg=$("jsvg");
+  var sec=$("journey"), all=sorted(), svg=$("jsvg");
   stopRun();
-  if(s.length<1){ sec.hidden=true; return }
+  if(all.length<1){ sec.hidden=true; return }
   sec.hidden=false;
-  var n=J.n=Math.min(s.length,6);
+  /* the track is this calendar month, 1st to last day. Packages are monthly,
+     so each person gets off on the day of the month theirs runs out */
+  var t0=today(), yr=t0.getFullYear(), mo=t0.getMonth(), ML=new Date(yr,mo+1,0).getDate(),
+      MN=["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER",
+          "OCTOBER","NOVEMBER","DECEMBER"];
+  function dom(q){ return Math.min(ML,q.date.getDate()) }
+  var s=all.slice(0,6).sort(function(a,b){ return dom(a)-dom(b) });
+  var n=J.n=s.length;
   var W=Math.round(svg.getBoundingClientRect().width||sec.clientWidth-28||340);
   W=Math.max(280,W);
   var k=J.k= W>=700?1.3 : W>=480?1.12 : 1;
-  J.Ll=Math.round(60*k); J.Lc=Math.round((n>4&&W<480?42:48)*k); J.Wc=Math.round(17*k); J.gc=Math.round(4*k);
-  var hb=15*k, i, d;
-  var last=Math.max(0,daysTo(s[n-1].date)), D=Math.min(62,Math.max(30,last+1));
+  var narrow=W<480;
+  J.Ll=Math.round((narrow?52:60)*k); J.Lc=Math.round((narrow?(n>4?36:40):48)*k);
+  J.Wc=Math.round(17*k); J.gc=Math.round(4*k);
+  var hb=17*k, i, d, D=ML-1;                           /* day index 0 is the 1st */
   var train=J.Ll+n*(J.Lc+J.gc);
   J.Sdep=train+Math.round(16*k);                       /* engine's nose, waiting in the depot */
-  J.S0=J.Sdep+Math.round(18*k);                        /* today */
-  var gmin=Math.round(24*k), gmax=Math.round(46*k), endpad=J.Ll+J.Lc+Math.round(34*k);
+  J.S0=J.Sdep+Math.round(18*k);                        /* the 1st of the month */
+  var gmin=Math.round(20*k), gmax=Math.round(100*k), endpad=J.Ll+J.Lc/2+Math.round(28*k);
   var sh=trackShape(W,J.S0+D*gmin+endpad,k);
   J.pts=sh.pts;
   J.gap=Math.min(gmax,(sh.len-J.S0-endpad)/D);
@@ -812,32 +826,34 @@ function buildJourney(){
   svg.setAttribute("viewBox","0 0 "+W+" "+H);
 
   /* the track itself: stone bed, wooden sleepers, two steel rails */
-  var c=linePath(0), gg=Math.round(6.2*k), h=defs()+
+  var c=linePath(0), gg=Math.round(7*k), h=defs()+
+    '<path d="'+c+'" fill="none" stroke="#1E2A1B" stroke-width="'+f1(2*hb+26*k)+'" stroke-linejoin="round" opacity=".55"/>'+
     '<path d="'+c+'" fill="none" stroke="#17120F" stroke-width="'+f1(2*hb+5)+'" stroke-linejoin="round" opacity=".7"/>'+
     '<path d="'+c+'" fill="none" stroke="#3E362F" stroke-width="'+f1(2*hb)+'" stroke-linejoin="round"/>'+
     '<path d="'+c+'" fill="none" stroke="#4C433A" stroke-width="'+f1(2*hb-6)+'" stroke-linejoin="round" '+
       'stroke-dasharray="1.2 2.4" opacity=".55"/>'+
-    '<path d="'+c+'" fill="none" stroke="#5D4836" stroke-width="'+f1(22*k)+'" stroke-dasharray="'+f1(3.6*k)+' '+f1(5.4*k)+'"/>';
+    '<path d="'+c+'" fill="none" stroke="#6A5240" stroke-width="'+f1(25*k)+'" stroke-dasharray="'+f1(4*k)+' '+f1(5.6*k)+'"/>';
   [gg,-gg].forEach(function(o){ var rp=linePath(o);
-    h+='<path d="'+rp+'" fill="none" stroke="#17130F" stroke-width="'+f1(3.2*k)+'"/>'+
-       '<path d="'+rp+'" fill="none" stroke="#C9C3B8" stroke-width="'+f1(1.5*k)+'"/>' });
+    h+='<path d="'+rp+'" fill="none" stroke="#17130F" stroke-width="'+f1(3.6*k)+'"/>'+
+       '<path d="'+rp+'" fill="none" stroke="#D6D0C4" stroke-width="'+f1(1.8*k)+'"/>' });
 
   /* the depot at the start, and a buffer stop at each end */
   h+='<path d="'+sidePath(4,J.Sdep,hb+7*k,-1)+'" fill="none" stroke="#4A3F36" stroke-width="'+f1(9*k)+'" stroke-linecap="round"/>';
   var ds=beside(J.Sdep*.5,hb+24*k,-1);
   h+='<text x="'+f1(ds.x)+'" y="'+f1(ds.y+3.5*k)+'" text-anchor="'+anchor(ds.nx)+'" font-size="'+f1(9.5*k)+
      '" font-weight="700" letter-spacing=".22em" fill="#C9A227">DEPOT</text>';
+  h+='<text x="'+f1(ds.x)+'" y="'+f1(ds.y+16*k)+'" text-anchor="'+anchor(ds.nx)+'" font-size="'+f1(8.5*k)+
+     '" letter-spacing=".16em" fill="rgba(243,231,206,.6)">'+MN[mo]+' '+yr+'</text>';
   h+=bufferStop(2,k)+bufferStop(J.Send-3,k);
 
   /* a mark and a number for every day of the month ahead */
-  var t0=today(), ticks="", fs=f1(9.5*k);
+  var ticks="", fs=f1(9.5*k), tdy=t0.getDate()-1;
   for(d=0;d<=D;d++){
     var sd=J.S0+d*J.gap, a=beside(sd,hb-1,1), b=beside(sd,hb+5*k,1), l=beside(sd,hb+14*k,1),
-        dt=new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()+d),
-        first=dt.getDate()===1, txt=first?fmtD(dt).slice(-3):String(dt.getDate()),
-        cls="dt"+(d===0?" now":"")+(first?" mon":"");
+        txt=String(d+1), cls="dt"+(d===tdy?" now":"")+(d===0?" mon":"");
     ticks+='<g class="'+cls+'" id="dt'+d+'"><line x1="'+f1(a.x)+'" y1="'+f1(a.y)+'" x2="'+f1(b.x)+'" y2="'+f1(b.y)+'"/>'+
-      '<text x="'+f1(l.x)+'" y="'+f1(l.y+3.3*k)+'" text-anchor="'+anchor(l.nx)+'" font-size="'+fs+'">'+txt+'</text></g>';
+      '<text x="'+f1(l.x)+'" y="'+f1(l.y+3.3*k)+'" text-anchor="'+anchor(l.nx)+'" font-size="'+fs+'">'+txt+'</text>'+
+      (d===tdy?'<circle class="nowring" cx="'+f1(l.x)+'" cy="'+f1(l.y)+'" r="'+f1(9*k)+'"/>':'')+'</g>';
   }
   h+='<g class="days">'+ticks+'</g>';
 
@@ -849,11 +865,13 @@ function buildJourney(){
   }
   J.offs=offs;
   for(i=0;i<n;i++){
-    var q=s[i], di=Math.max(0,Math.min(D,daysTo(q.date))), sdd=J.S0+di*J.gap;
+    var q=s[i], di=dom(q)-1, sdd=J.S0+di*J.gap;
     var nose=Math.max(prev,sdd+offs[i]); prev=nose;
     J.stops.push({s:sdd,nose:nose,p:q}); J.drop.push(null);
     lvl = sdd-lastS < 64*k ? lvl+1 : 0; lastS=sdd;
-    var lp=beside(sdd,hb+6*k,-1), le=beside(sdd,hb-1,-1), np=beside(sdd,hb+17*k+lvl*13*k,-1), col=NET[q.net].c;
+    var lp=beside(sdd,hb+13*k,-1), le=beside(sdd,hb+8*k,-1), np=beside(sdd,hb+24*k+lvl*13*k,-1), col=NET[q.net].c;
+    st+='<path d="'+sidePath(sdd-15*k,sdd+15*k,hb+4.5*k,-1)+'" fill="none" stroke="'+col+'" stroke-width="'+f1(5*k)+
+      '" stroke-linecap="round" opacity=".55"/>';
     st+='<g><line x1="'+f1(le.x)+'" y1="'+f1(le.y)+'" x2="'+f1(lp.x)+'" y2="'+f1(lp.y)+'" stroke="'+col+'" stroke-width="1.4" opacity=".7"/>'+
       '<circle class="lamp" id="lamp'+i+'" cx="'+f1(lp.x)+'" cy="'+f1(lp.y)+'" r="'+f1(4.4*k)+'" fill="#2A221D" stroke="'+col+'" stroke-width="2"/>'+
       '<text x="'+f1(np.x)+'" y="'+f1(np.y+4*k)+'" text-anchor="'+anchor(np.nx)+'" font-size="'+f1(11*k)+
@@ -864,8 +882,9 @@ function buildJourney(){
   var cg=""; for(i=0;i<n;i++) cg+=carSvg(i,NET[s[i].net].c,s[i].name,k);
   h+='<g id="cars">'+cg+'</g>'+locoSvg(k);
   svg.innerHTML='<g font-family="ui-monospace,SFMono-Regular,Menlo,monospace">'+h+'</g>';
-  $("jsub").textContent=n+(n===1?" carriage, ":" carriages, ")+D+" days of track from today"+
-    (s.length>n?" (first "+n+" of "+s.length+" numbers)":"");
+  $("jsub").textContent=n+(n===1?" carriage":" carriages")+" through "+
+    MN[mo].charAt(0)+MN[mo].slice(1).toLowerCase()+", the 1st to the "+ML+(ML===31?"st":"th")+
+    (all.length>n?" (first "+n+" of "+all.length+" numbers)":"");
   $("jcall").innerHTML=INTRO;
   J.lit=-1;
   place(J.Sdep);
