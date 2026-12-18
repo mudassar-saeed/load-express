@@ -79,6 +79,13 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
   padding:0 4px 12px;border-bottom:1px solid rgba(243,231,206,.14);margin-bottom:12px}
 .bhead .ttl{color:var(--amber);font:700 12.5px/1 ui-monospace,monospace;letter-spacing:.22em}
 .bhead .clk{color:rgba(243,231,206,.6);font:600 12.5px/1 ui-monospace,monospace;letter-spacing:.1em}
+.hb{display:flex;align-items:center;gap:12px}
+.spk{background:rgba(240,180,41,.12);border:1px solid rgba(240,180,41,.34);color:var(--amber);
+  font:700 10.5px/1 ui-monospace,monospace;letter-spacing:.14em;padding:7px 10px;border-radius:7px;
+  cursor:pointer}
+.spk:active{background:rgba(240,180,41,.26)}
+.spk.on{animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.42}}
 .next{padding:2px 4px 16px}
 .next .lbl{color:rgba(243,231,206,.52);font:600 11px/1 ui-monospace,monospace;
   letter-spacing:.2em;margin-bottom:9px}
@@ -180,7 +187,9 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
   <div class="banner" id="banner" hidden></div>
   <div class="boardwrap">
     <div class="board">
-      <div class="bhead"><span class="ttl">DEPARTURES</span><span class="clk mono" id="clk">--:--</span></div>
+      <div class="bhead"><span class="ttl">DEPARTURES</span><span class="hb"><button class="spk" id="spkBtn" hidden
+        aria-label="Announce the next departure">&#9654;&#65038; ANNOUNCE</button>
+        <span class="clk mono" id="clk">--:--</span></span></div>
       <div class="next">
         <div class="lbl">NEXT TO RUN OUT</div>
         <div class="sfrow" id="hero"></div>
@@ -304,6 +313,7 @@ function parseD(s){ var p=(s||"").split("-"); if(p.length!==3) return null;
 function daysTo(d){ return Math.round((d-today())/86400000) }
 function fmtD(d){ var M=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
   return (d.getDate()<10?"0":"")+d.getDate()+" "+M[d.getMonth()] }
+function poss(n){ n=String(n); return n+(/[sS]$/.test(n)?"'":"'s") }
 function rs(n){ return "Rs "+Math.round(n).toLocaleString("en-US") }
 function statusOf(k){
   if(k<0)  return {t:"RAN OUT",  c:"c", r:"gone"};
@@ -508,6 +518,34 @@ function readHash(){
   return true;
 }
 
+/* ---------------- the station announcer ---------------- */
+function canSpeak(){ return typeof window.speechSynthesis!=="undefined" &&
+  typeof window.SpeechSynthesisUtterance!=="undefined" }
+function sayText(){
+  var s=sorted();
+  if(!s.length) return "Attention please. The board is empty. Nobody in this house is on it yet.";
+  var q=s[0], k=daysTo(q.date);
+  var when = k<0 ? ("ran out "+(-k)+(k===-1?" day":" days")+" ago")
+           : k===0 ? "runs out today"
+           : k===1 ? "runs out tomorrow"
+           : ("runs out in "+k+" days");
+  return "Attention please. "+poss(q.name)+" package "+when+". "+
+         NET[q.net].name+", "+Math.round(q.price)+" rupees. Platform ninety two.";
+}
+function announce(){
+  if(!canSpeak()) return;
+  var btn=$("spkBtn");
+  try{
+    window.speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(sayText());
+    u.rate=0.92; u.pitch=1.0; u.volume=1.0; u.lang="en-GB";
+    btn.classList.add("on");
+    u.onend=function(){ btn.classList.remove("on") };
+    u.onerror=function(){ btn.classList.remove("on") };
+    window.speechSynthesis.speak(u);
+  }catch(e){ btn.classList.remove("on") }
+}
+
 /* ---------------- calendar reminders ---------------- */
 function p2(n){ return String(n).padStart(2,"0") }
 function icsEsc(t){ return String(t).replace(/\\/g,"\\\\").replace(/;/g,"\\;")
@@ -527,7 +565,7 @@ function ics(){
   var st=icsStamp(), i;
   for(i=0;i<people.length;i++){
     var q=people[i], d=q.date;
-    var sum=q.name+"'s package runs out ("+NET[q.net].name+", "+rs(q.price)+")";
+    var sum=poss(q.name)+" package runs out ("+NET[q.net].name+", "+rs(q.price)+")";
     var des=q.pkg+(q.code?". Renew with "+q.code:"")+
       ". One of "+people.length+" numbers on this family's board.";
     L.push("BEGIN:VEVENT");
@@ -539,7 +577,7 @@ function ics(){
     L.push(fold("SUMMARY:"+icsEsc(sum)));
     L.push(fold("DESCRIPTION:"+icsEsc(des)));
     L.push("BEGIN:VALARM","TRIGGER:-P1D","ACTION:DISPLAY");
-    L.push(fold("DESCRIPTION:"+icsEsc(q.name+"'s package runs out tomorrow")));
+    L.push(fold("DESCRIPTION:"+icsEsc(poss(q.name)+" package runs out tomorrow")));
     L.push("END:VALARM","END:VEVENT");
   }
   L.push("END:VCALENDAR");
@@ -659,12 +697,14 @@ function boot(){
   $("pname").addEventListener("keydown",function(e){ if(e.key==="Enter") add() });
   $("linkBtn").addEventListener("click",shareLink);
   $("icsBtn").addEventListener("click",saveIcs);
+  if(canSpeak()){ $("spkBtn").hidden=false; $("spkBtn").addEventListener("click",announce) }
   if(!readHash()) load();
   clock(); setInterval(clock,20000);
   render();
 }
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else boot();
 window.__le={render:render,demo:demo,card:card,money:money,pack:pack,unpack:unpack,ics:ics,
+  sayText:sayText,poss:poss,
   get shared(){return shared},
   get list(){return people}, set list(v){people=v}};
 </script>
