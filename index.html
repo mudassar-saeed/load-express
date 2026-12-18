@@ -109,22 +109,55 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
 .row{position:relative}
 .rows{display:flex;flex-direction:column;gap:7px}
 .row{display:grid;grid-template-columns:1.25fr .7fr .6fr;gap:8px;align-items:center;
-  padding:11px 12px;border-radius:9px;background:rgba(243,231,206,.045);
-  border:1px solid rgba(243,231,206,.07)}
+  padding:11px 12px 11px 17px;border-radius:9px;background:rgba(243,231,206,.045);
+  border:1px solid rgba(243,231,206,.07);overflow:hidden}
+.row:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;
+  background:var(--nc,#888);box-shadow:0 0 14px -2px var(--nc,#888)}
 .row.soon{background:rgba(240,180,41,.1);border-color:rgba(240,180,41,.28)}
 .row.gone{background:rgba(200,16,46,.11);border-color:rgba(200,16,46,.3)}
+.row > *{min-width:0}
 .row .nm{color:var(--flapink);font:700 15.5px/1.2 ui-monospace,monospace;letter-spacing:.04em;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .sub{color:rgba(243,231,206,.45);font:400 11.5px/1.3 ui-monospace,monospace;
   letter-spacing:.03em;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row .dt{color:rgba(243,231,206,.72);font:600 13px/1.2 ui-monospace,monospace;text-align:right;letter-spacing:.03em}
-.row .st{font:700 12px/1.2 ui-monospace,monospace;text-align:right;letter-spacing:.07em}
+.row .dt{color:rgba(243,231,206,.72);font:600 13px/1.2 ui-monospace,monospace;text-align:right;
+  letter-spacing:.03em;white-space:nowrap}
+.row .st{font:700 12px/1.2 ui-monospace,monospace;text-align:right;letter-spacing:.07em;
+  white-space:nowrap}
 .st.a{color:#79C7A0}.st.b{color:var(--amber)}.st.c{color:#FF7D8F}
 .empty{color:rgba(243,231,206,.42);font:400 14px/1.6 ui-serif,Georgia,serif;
   text-align:center;padding:26px 12px;font-style:italic}
 .plat{display:flex;justify-content:space-between;align-items:center;
   margin-top:14px;padding:11px 12px 0;border-top:1px solid rgba(243,231,206,.12);
   color:rgba(243,231,206,.5);font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.16em}
+
+/* ---------- the journey ---------- */
+.journey{margin:22px 0 0;background:linear-gradient(180deg,#201A15,#141110);
+  border:1px solid #0C0A09;border-radius:16px;padding:16px 14px 14px;
+  box-shadow:0 26px 54px -32px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.07) inset;overflow:hidden}
+.jhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;
+  padding:0 4px 10px}
+.jk{color:var(--amber);font:700 12.5px/1 ui-monospace,monospace;letter-spacing:.22em}
+.jsub{color:rgba(243,231,206,.45);font:400 12px/1.4 ui-monospace,monospace;margin-top:6px}
+.runbtn{flex:0 0 auto;background:linear-gradient(180deg,var(--wine),var(--wine2));
+  color:#F7E9C8;border:0;border-radius:9px;padding:10px 14px;cursor:pointer;
+  font:700 11.5px/1 ui-monospace,monospace;letter-spacing:.13em;
+  box-shadow:0 8px 18px -10px rgba(94,20,31,.95)}
+.runbtn:active{transform:translateY(1px)}
+.runbtn[disabled]{opacity:.45;cursor:default}
+#jsvg{display:block;width:100%;height:auto;overflow:visible}
+.jcall{color:rgba(243,231,206,.62);font:400 13.5px/1.5 ui-serif,Georgia,serif;
+  padding:10px 6px 2px;min-height:42px;border-top:1px solid rgba(243,231,206,.1);margin-top:8px}
+.jcall b{color:var(--flapink);font-weight:700}
+.jcall .amt{color:var(--amber);font-weight:700}
+.smoke{animation:puff 2.6s ease-out infinite}
+.smoke:nth-child(2){animation-delay:.85s}
+.smoke:nth-child(3){animation-delay:1.7s}
+@keyframes puff{0%{opacity:.55;transform:translate(0,0) scale(.5)}
+  100%{opacity:0;transform:translate(-26px,-46px) scale(2.1)}}
+.lamp.hit{fill:var(--amber)}
+#cars > g.off{opacity:.3;transition:opacity .45s ease}
+@media(prefers-reduced-motion:reduce){ .smoke{animation:none;opacity:0} }
 
 /* ---------- panels ---------- */
 .panel{background:var(--cream);border-radius:14px;padding:20px 20px 22px;margin:22px 0 0;
@@ -176,7 +209,7 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
 @media(max-width:560px){
   :root{--fw:22px;--fh:34px;--fs:22px}
   .f{grid-template-columns:1fr}
-  .row{grid-template-columns:1fr .62fr;gap:6px}
+  .row{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
   .row .dt{grid-column:2;text-align:right}
   .row .st{grid-column:2;text-align:right;margin-top:2px}
   .wrap{padding:0 13px}
@@ -214,6 +247,17 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
     </div>
   </div>
 
+  <section class="journey" id="journey" hidden>
+    <div class="jhead">
+      <div><div class="jk">THE MONTH AHEAD</div><div class="jsub" id="jsub"></div></div>
+      <button class="runbtn" id="runBtn">&#9654;&#65038; RUN THE MONTH</button>
+    </div>
+    <svg id="jsvg" viewBox="0 0 1000 215" preserveAspectRatio="xMidYMid meet" role="img"
+      aria-label="A train running through the month, leaving a carriage at each date a package ends"></svg>
+    <div class="jcall" id="jcall">Press run and watch the month go by. Every carriage is somebody in
+      the house, and each one is left behind on the day their package ends.</div>
+  </section>
+
   <div class="panel" id="moneyPanel" hidden>
     <h2>The month nobody adds up</h2>
     <p class="sub2">Everyone knows what their own package costs. Almost nobody knows the house total.</p>
@@ -236,7 +280,8 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
 
   <div class="panel">
     <h2>Add someone in the house</h2>
-    <p class="sub2">Their name, their network, and the day the package runs out. The board sorts itself.</p>
+    <p class="sub2">Their name, their network, and the day the package runs out. The board sorts itself.
+      Warid is Jazz now, and Telenor became Ufone on 1 July 2026, so pick the one that owns the number today.</p>
     <div class="f">
       <div><label for="pname">Name</label><input id="pname" maxlength="14" placeholder="Ammi" autocomplete="off"></div>
       <div><label for="pnet">Network</label><select id="pnet"></select></div>
@@ -261,9 +306,12 @@ var CH=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,.:'-/";
 
 /* ---------------- networks and real packages ---------------- */
 var NET={
-  jazz :{name:"JAZZ", bal:"*111#"},
-  zong :{name:"ZONG", bal:"*222#"},
-  ufone:{name:"UFONE",bal:"*124#"}
+  jazz :{name:"JAZZ", also:"Warid",   full:"Jazz, and Warid numbers",
+         bal:"*111#", c:"#E8294A"},
+  zong :{name:"ZONG", also:"",        full:"Zong",
+         bal:"*222#", c:"#17B8A6"},
+  ufone:{name:"UFONE",also:"Telenor", full:"Ufone, and Telenor numbers",
+         bal:"*124#", c:"#FF9233"}
 };
 var PKG=[
   {n:"jazz", l:"Monthly Internet 5GB",  p:350,  d:30, c:"*117*30#"},
@@ -415,9 +463,11 @@ function render(){
     var h="";
     for(i=0;i<s.length;i++){
       var p=s[i], k=daysTo(p.date), st=statusOf(k);
-      h+='<div class="row '+st.r+'">'+
+      h+='<div class="row '+st.r+'" style="--nc:'+NET[p.net].c+'">'+
          '<div><div class="nm">'+safe(p.name)+'</div>'+
-         '<div class="sub">'+safe(NET[p.net].name)+' &middot; '+safe(p.pkg)+'</div>'+
+         '<div class="sub"><b style="color:'+NET[p.net].c+'">'+safe(NET[p.net].name)+'</b>'+
+            (NET[p.net].also?' <i style="opacity:.6;font-style:normal">/ '+safe(NET[p.net].also)+'</i>':'')+
+            ' &middot; '+safe(p.pkg)+'</div>'+
          (p.code?'<a class="ussd" href="tel:'+encodeURIComponent(p.code)+
             '">RENEW '+safe(p.code)+'</a>':'')+'</div>'+
          '<div class="dt">'+fmtD(p.date)+'<br><span style="opacity:.55">'+rs(p.price)+'</span></div>'+
@@ -431,7 +481,7 @@ function render(){
       people=people.filter(function(q){ return q!==nm }); hint(""); render();
     });
   }
-  money();
+  money(); buildJourney();
   $("pcount").textContent=people.length+(people.length===1?" NUMBER":" NUMBERS");
   $("ptot").textContent=("RS "+Math.round(monthly()).toLocaleString("en-US")+" / MONTH");
   save();
@@ -459,7 +509,7 @@ function load(){ try{
 /* ---------------- form ---------------- */
 var HERON=16;
 function fillNets(){
-  var h="",k; for(k in NET) h+='<option value="'+k+'">'+NET[k].name+'</option>';
+  var h="",k; for(k in NET) h+='<option value="'+k+'">'+NET[k].full+'</option>';
   $("pnet").innerHTML=h;
 }
 function fillPkgs(){
@@ -562,6 +612,139 @@ function readHash(){
     $("banner").hidden=true; hint("Saved. It will be here next month too.");
   });
   return true;
+}
+
+/* ---------------- the journey: a train that runs the month ---------------- */
+var RAIL=168, X0=70, XW=890, VBW=1000, J={raf:0,drop:[],stops:[],n:0};
+function geo(){
+  var w=($("journey").clientWidth||400);
+  if(w<520){ VBW=560; X0=52; XW=452 }
+  else if(w<760){ VBW=760; X0=62; XW=648 }
+  else { VBW=1000; X0=70; XW=890 }
+}
+function svgEsc(t){ return String(t).replace(/[&<>"]/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c] }) }
+function carriage(fx,col,label){
+  var bx=fx-84, lbl = VBW<700 ? "" :
+    '<text x="'+(bx+42)+'" y="113" text-anchor="middle" fill="#F3E7CE" '+
+      'font-family="ui-monospace,monospace" font-size="13" font-weight="700">'+svgEsc(label)+'</text>';
+  return '<g class="car">'+
+    '<rect x="'+bx+'" y="120" width="84" height="32" rx="6" fill="#EFE4CC" stroke="#0C0A09"/>'+
+    '<rect x="'+bx+'" y="120" width="84" height="7" rx="3" fill="'+col+'"/>'+
+    '<rect x="'+(bx+9)+'" y="132" width="15" height="12" rx="2" fill="#2B1B18" opacity=".72"/>'+
+    '<rect x="'+(bx+34)+'" y="132" width="15" height="12" rx="2" fill="#2B1B18" opacity=".72"/>'+
+    '<rect x="'+(bx+59)+'" y="132" width="15" height="12" rx="2" fill="#2B1B18" opacity=".72"/>'+
+    '<circle cx="'+(bx+20)+'" cy="158" r="10" fill="#19140F" stroke="'+col+'" stroke-width="2.5"/>'+
+    '<circle cx="'+(bx+64)+'" cy="158" r="10" fill="#19140F" stroke="'+col+'" stroke-width="2.5"/>'+
+    lbl+'</g>';
+}
+function loco(){
+  return '<g>'+
+    '<rect x="-96" y="114" width="96" height="38" rx="7" fill="#7B1E2B" stroke="#0C0A09"/>'+
+    '<rect x="-14" y="114" width="14" height="38" rx="6" fill="#5E141F"/>'+
+    '<rect x="-96" y="92" width="40" height="60" rx="6" fill="#8E2433" stroke="#0C0A09"/>'+
+    '<rect x="-88" y="100" width="24" height="18" rx="3" fill="#2B1B18" opacity=".75"/>'+
+    '<rect x="-26" y="96" width="16" height="22" rx="3" fill="#5E141F"/>'+
+    '<rect x="-30" y="92" width="24" height="8" rx="4" fill="#C9A227"/>'+
+    '<rect x="-96" y="148" width="96" height="5" fill="#C9A227" opacity=".8"/>'+
+    '<circle cx="-24" cy="156" r="12" fill="#19140F" stroke="#C9A227" stroke-width="3"/>'+
+    '<circle cx="-58" cy="156" r="12" fill="#19140F" stroke="#C9A227" stroke-width="3"/>'+
+    '<circle cx="-86" cy="159" r="9"  fill="#19140F" stroke="#C9A227" stroke-width="2.5"/>'+
+    '<g transform="translate(-18,92)">'+
+      '<circle class="smoke" r="7" fill="#F3E7CE"/>'+
+      '<circle class="smoke" r="7" fill="#F3E7CE"/>'+
+      '<circle class="smoke" r="7" fill="#F3E7CE"/>'+
+    '</g></g>';
+}
+function buildJourney(){
+  var sec=$("journey"), s=sorted();
+  if(s.length<1){ sec.hidden=true; return }
+  sec.hidden=false; geo();
+  $("jsvg").setAttribute("viewBox","0 0 "+VBW+" 215");
+  var span=Math.max(5,daysTo(s[s.length-1].date));
+  J.stops=[]; J.drop=[]; J.n=Math.min(s.length,6);
+  var i,h="",sl="";
+  for(i=0;i<VBW-10;i+=22) sl+='<rect x="'+i+'" y="'+(RAIL+4)+'" width="9" height="9" rx="2" fill="#3A302A"/>';
+  h+='<g>'+sl+'</g>'+
+     '<rect x="0" y="'+RAIL+'" width="'+VBW+'" height="3.5" fill="#6B5B50"/>'+
+     '<rect x="0" y="'+(RAIL+13)+'" width="'+VBW+'" height="3.5" fill="#4A3E36"/>';
+  for(i=0;i<J.n;i++){
+    var q=s[i], f=Math.max(0,Math.min(1,daysTo(q.date)/span)), x=Math.round(X0+f*XW);
+    J.stops.push({x:x,f:f,p:q});
+    h+='<g><rect x="'+(x-1.5)+'" y="118" width="3" height="'+(RAIL-118)+'" fill="#6B5B50"/>'+
+       '<circle class="lamp" id="lamp'+i+'" cx="'+x+'" cy="114" r="7" fill="#3A302A" '+
+         'stroke="'+NET[q.net].c+'" stroke-width="2.5"/>'+
+       '<text x="'+x+'" y="96" text-anchor="middle" fill="rgba(243,231,206,.78)" '+
+         'font-family="ui-monospace,monospace" font-size="14" font-weight="700">'+svgEsc(q.name)+'</text>'+
+       '<text x="'+x+'" y="'+(RAIL+34)+'" text-anchor="middle" fill="rgba(243,231,206,.45)" '+
+         'font-family="ui-monospace,monospace" font-size="12.5">'+fmtD(q.date)+'</text></g>';
+    J.drop.push(null);
+  }
+  var cg="";
+  for(i=0;i<J.n;i++) cg+='<g id="car'+i+'">'+
+    carriage(0,NET[s[i].net].c,s[i].name)+'</g>';
+  h+='<g id="cars">'+cg+'</g><g id="loco">'+loco()+'</g>';
+  $("jsvg").innerHTML=h;
+  $("jsub").textContent=J.n+(J.n===1?" carriage, ":" carriages, ")+span+" days of track";
+  place(0);
+}
+function carOff(i){ return -110-(J.n-1-i)*98 }
+function place(f){
+  var tx=X0+f*XW, i, g;
+  g=document.getElementById("loco"); if(g) g.setAttribute("transform","translate("+tx+",0)");
+  for(i=0;i<J.n;i++){
+    var c=document.getElementById("car"+i); if(!c) continue;
+    var x = J.drop[i]!==null ? J.drop[i] : tx+carOff(i);
+    c.setAttribute("transform","translate("+x+",0)");
+  }
+}
+function runMonth(){
+  if(J.raf) return;
+  var s=sorted(); if(!s.length) return;
+  var reduce=false;
+  try{ reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches }catch(e){}
+  var i; for(i=0;i<J.n;i++){ J.drop[i]=null;
+    var c=document.getElementById("car"+i); if(c) c.classList.remove("off");
+    var l=document.getElementById("lamp"+i); if(l) l.classList.remove("hit") }
+  var segs=[],t=0,prev=0;
+  for(i=0;i<J.stops.length;i++){
+    var d=Math.max(.001,J.stops[i].f-prev), dur=reduce?1:(520+d*2500);
+    segs.push({m:1,a:prev,b:J.stops[i].f,s:t,d:dur}); t+=dur;
+    segs.push({m:0,a:J.stops[i].f,i:i,s:t,d:reduce?1:950}); t+=reduce?1:950;
+    prev=J.stops[i].f;
+  }
+  var total=t+(reduce?1:500), t0=performance.now(), done={};
+  $("runBtn").disabled=true;
+  function frame(now){
+    var e=now-t0, k, seg=null;
+    for(k=0;k<segs.length;k++) if(e>=segs[k].s && e<segs[k].s+segs[k].d){ seg=segs[k]; break }
+    if(seg){
+      if(seg.m){ var u=(e-seg.s)/seg.d; u=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+        place(seg.a+(seg.b-seg.a)*u) }
+      else {
+        place(seg.a);
+        if(!done[seg.i]){ done[seg.i]=1; dropCar(seg.i) }
+      }
+    } else place(prev);
+    if(e<total){ J.raf=requestAnimationFrame(frame) }
+    else{ J.raf=0; $("runBtn").disabled=false; place(prev);
+      $("jcall").innerHTML="That is one month. <b>"+J.n+
+        (J.n===1?" carriage":" carriages")+"</b> left along the way, "+
+        '<span class="amt">'+rs(monthly())+"</span> gone, and the train starts the whole run again "+
+        "on the first of next month." }
+  }
+  J.raf=requestAnimationFrame(frame);
+}
+function dropCar(i){
+  var st=J.stops[i], c=document.getElementById("car"+i);
+  J.drop[i]=st.x+carOff(i)+ (X0+st.f*XW - (X0+st.f*XW));
+  J.drop[i]=X0+st.f*XW+carOff(i);
+  if(c) c.classList.add("off");
+  var l=document.getElementById("lamp"+i); if(l) l.classList.add("hit");
+  var q=st.p;
+  $("jcall").innerHTML="<b>"+safe(q.name)+"</b> gets off at "+fmtD(st.date||q.date)+". "+
+    safe(NET[q.net].name)+", "+safe(q.pkg)+", <span class=\"amt\">"+rs(q.price)+
+    "</span> gone until somebody tops it up.";
 }
 
 /* ---------------- the station announcer ---------------- */
@@ -731,7 +914,7 @@ function fitHero(){
 function boot(){
   fitHero();
   var rt; window.addEventListener("resize",function(){
-    clearTimeout(rt); rt=setTimeout(function(){ fitHero(); render() },180) });
+    clearTimeout(rt); rt=setTimeout(function(){ fitHero(); render(); buildJourney() },180) });
   fillNets(); fillPkgs(); defDate();
   $("pnet").addEventListener("change",fillPkgs);
   $("ppkg").addEventListener("change",syncPrice);
@@ -743,6 +926,7 @@ function boot(){
   $("pname").addEventListener("keydown",function(e){ if(e.key==="Enter") add() });
   $("linkBtn").addEventListener("click",shareLink);
   $("icsBtn").addEventListener("click",saveIcs);
+  $("runBtn").addEventListener("click",runMonth);
   if(canSpeak()){ $("spkBtn").hidden=false; $("spkBtn").addEventListener("click",announce) }
   if(!readHash()) load();
   clock(); setInterval(clock,20000);
@@ -750,6 +934,7 @@ function boot(){
 }
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else boot();
 window.__le={render:render,demo:demo,card:card,money:money,pack:pack,unpack:unpack,ics:ics,
+  runMonth:runMonth,buildJourney:buildJourney,J:J,place:place,
   ledger:ledger,
   sayText:sayText,poss:poss,
   get shared(){return shared},
