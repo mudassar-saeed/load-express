@@ -199,6 +199,7 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
     <p class="mline" id="mspread"></p>
     <div class="btns"><button class="btn" id="shareBtn">Save as an image</button>
       <button class="btn ghost" id="linkBtn">Copy share link</button>
+      <button class="btn ghost" id="icsBtn">Add to my calendar</button>
       <button class="btn ghost" id="clearBtn">Clear the board</button></div>
     <p class="note">Renew opens your dialer with that network&rsquo;s code already typed, so you
       press call rather than hunting for the code. It behaves best on Android; on an iPhone you may
@@ -507,6 +508,54 @@ function readHash(){
   return true;
 }
 
+/* ---------------- calendar reminders ---------------- */
+function p2(n){ return String(n).padStart(2,"0") }
+function icsEsc(t){ return String(t).replace(/\\/g,"\\\\").replace(/;/g,"\\;")
+  .replace(/,/g,"\\,").replace(/\r?\n/g,"\\n") }
+function fold(l){
+  if(l.length<=73) return l;
+  var out=l.slice(0,73), rest=l.slice(73);
+  while(rest.length>72){ out+="\r\n "+rest.slice(0,72); rest=rest.slice(72) }
+  return rest? out+"\r\n "+rest : out;
+}
+function icsStamp(){ var d=new Date();
+  return d.getUTCFullYear()+p2(d.getUTCMonth()+1)+p2(d.getUTCDate())+"T"+
+    p2(d.getUTCHours())+p2(d.getUTCMinutes())+p2(d.getUTCSeconds())+"Z" }
+function ics(){
+  var L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Load Express//Platform 92//EN",
+         "CALSCALE:GREGORIAN","METHOD:PUBLISH","X-WR-CALNAME:Load Express"];
+  var st=icsStamp(), i;
+  for(i=0;i<people.length;i++){
+    var q=people[i], d=q.date;
+    var sum=q.name+"'s package runs out ("+NET[q.net].name+", "+rs(q.price)+")";
+    var des=q.pkg+(q.code?". Renew with "+q.code:"")+
+      ". One of "+people.length+" numbers on this family's board.";
+    L.push("BEGIN:VEVENT");
+    L.push("UID:le-"+i+"-"+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+"@load-express");
+    L.push("DTSTAMP:"+st);
+    L.push("DTSTART:"+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+"T090000");
+    L.push("DURATION:PT30M");
+    L.push("RRULE:FREQ=MONTHLY");
+    L.push(fold("SUMMARY:"+icsEsc(sum)));
+    L.push(fold("DESCRIPTION:"+icsEsc(des)));
+    L.push("BEGIN:VALARM","TRIGGER:-P1D","ACTION:DISPLAY");
+    L.push(fold("DESCRIPTION:"+icsEsc(q.name+"'s package runs out tomorrow")));
+    L.push("END:VALARM","END:VEVENT");
+  }
+  L.push("END:VCALENDAR");
+  return L.join("\r\n")+"\r\n";
+}
+function saveIcs(){
+  if(!people.length){ hint("Put somebody on the board first."); return }
+  try{
+    var bl=new Blob([ics()],{type:"text/calendar;charset=utf-8"});
+    var u=URL.createObjectURL(bl), a=document.createElement("a");
+    a.href=u; a.download="load-express.ics"; document.body.appendChild(a); a.click();
+    document.body.removeChild(a); setTimeout(function(){URL.revokeObjectURL(u)},4000);
+    hint("Calendar file saved. Open it and your phone will warn you a day before each one, every month.");
+  }catch(e){ hint("Could not make the calendar file on this browser.") }
+}
+
 /* ---------------- shareable card ---------------- */
 function rr(x,a,b,w,h,r){ x.beginPath();
   x.moveTo(a+r,b); x.arcTo(a+w,b,a+w,b+h,r); x.arcTo(a+w,b+h,a,b+h,r);
@@ -609,12 +658,13 @@ function boot(){
     people=[]; hint("Board cleared."); render() });
   $("pname").addEventListener("keydown",function(e){ if(e.key==="Enter") add() });
   $("linkBtn").addEventListener("click",shareLink);
+  $("icsBtn").addEventListener("click",saveIcs);
   if(!readHash()) load();
   clock(); setInterval(clock,20000);
   render();
 }
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else boot();
-window.__le={render:render,demo:demo,card:card,money:money,pack:pack,unpack:unpack,
+window.__le={render:render,demo:demo,card:card,money:money,pack:pack,unpack:unpack,ics:ics,
   get shared(){return shared},
   get list(){return people}, set list(v){people=v}};
 </script>
