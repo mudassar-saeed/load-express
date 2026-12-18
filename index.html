@@ -154,20 +154,19 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
   box-shadow:0 8px 18px -10px rgba(94,20,31,.95)}
 .runbtn:active{transform:translateY(1px)}
 .runbtn[disabled]{opacity:.45;cursor:default}
-#jsvg{display:block;width:100%;height:auto;overflow:visible}
+#jsvg{display:block;width:100%;height:auto}
 .jcall{color:rgba(243,231,206,.62);font:400 13.5px/1.5 ui-serif,Georgia,serif;
   padding:10px 6px 2px;min-height:42px;border-top:1px solid rgba(243,231,206,.1);margin-top:8px}
 .jcall b{color:var(--flapink);font-weight:700}
 .jcall .amt{color:var(--amber);font-weight:700}
-.smoke{animation:puff 2.6s ease-out infinite}
-.smoke:nth-child(2){animation-delay:.85s}
-.smoke:nth-child(3){animation-delay:1.7s}
-@keyframes puff{0%{opacity:.55;transform:translate(0,0) scale(.5)}
-  100%{opacity:0;transform:translate(-26px,-46px) scale(2.1)}}
 .lamp.hit{fill:var(--amber)}
-#cars > g.off{opacity:.62;transition:opacity .45s ease}
-#cars > g.off text{display:none}   /* the station post already names it */
-@media(prefers-reduced-motion:reduce){ .smoke{animation:none;opacity:0} }
+#cars > g.off{opacity:.88}
+#jsvg .dt line{stroke:rgba(243,231,206,.26);stroke-width:1.2}
+#jsvg .dt text{fill:rgba(243,231,206,.4)}
+#jsvg .dt.mon text{fill:#C9A227;font-weight:700}
+#jsvg .dt.now text{fill:#C9A227;font-weight:700}
+#jsvg .dt.past line{stroke:rgba(201,162,39,.8)}
+#jsvg .dt.past text{fill:rgba(243,231,206,.88)}
 
 /* ---------- panels ---------- */
 .panel{background:var(--cream);border-radius:14px;padding:20px 20px 22px;margin:22px 0 0;
@@ -268,7 +267,7 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
       <div><div class="jk">THE MONTH AHEAD</div><div class="jsub" id="jsub"></div></div>
       <button class="runbtn" id="runBtn">&#9654;&#65038; RUN THE MONTH</button>
     </div>
-    <svg id="jsvg" viewBox="0 0 1000 215" preserveAspectRatio="xMidYMid meet" role="img"
+    <svg id="jsvg" viewBox="0 0 360 300" preserveAspectRatio="xMidYMid meet" role="img"
       aria-label="A train running through the month, leaving a carriage at each date a package ends"></svg>
     <div class="jcall" id="jcall">Press run and watch the month go by. Every carriage is somebody in
       the house, and each one is left behind on the day their package ends.</div>
@@ -641,121 +640,257 @@ function readHash(){
 }
 
 /* ---------------- the journey: a train that runs the month ---------------- */
-var RAIL=168, X0=70, XW=890, VBW=1000, CW=84, LC=104, INTRO="",
-    J={raf:0,drop:[],stops:[],n:0,start:0};
-/* Fit the carriages to the screen: the whole train has to be visible before it
-   leaves, and each carriage needs its own stretch of track to be left on, so
-   two dates a day apart never park one carriage on top of another. */
-function geo(n){
-  var w=($("journey").clientWidth||400);
-  VBW = w<520 ? 560 : w<760 ? 760 : 1000;
-  n=Math.max(1,n||1);
-  for(CW=84;CW>36;CW-=2){
-    X0=Math.max(40,CW/2+12);
-    XW=VBW-X0-(CW/2+LC+8);
-    var restFits = 8+CW+LC+(n-1)*(CW+8) <= VBW-6;
-    var gapsFit  = (n-1)*(CW+12) <= XW;
-    if(restFits && gapsFit) break;
-  }
-}
+/* Seen from above, like a map of the line. The track starts at a depot, winds
+   through every day of the month ahead, and the train leaves each carriage at
+   the date that person's package runs out. Everything is laid out in screen
+   pixels, so the track is the same size on a phone as it is on a laptop. */
+var INTRO="", J={raf:0,n:0,drop:[],stops:[],pts:null,len:0,lit:-1,sf:0};
 function svgEsc(t){ return String(t).replace(/[&<>"]/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c] }) }
-function carriage(fx,col,label){
-  var bx=fx-CW, r=Math.min(10,Math.round(CW*.12)), ww=Math.max(10,Math.round(CW*.18)),
-      wins=CW>=60?3:2, k, win="", lbl = VBW<700 ? "" :
-    '<text x="'+(bx+CW/2)+'" y="113" text-anchor="middle" fill="#F3E7CE" '+
-      'font-family="ui-monospace,monospace" font-size="13" font-weight="700">'+svgEsc(label)+'</text>';
-  for(k=0;k<wins;k++){
-    var cx=bx+CW*(k+1)/(wins+1);
-    win+='<rect x="'+(cx-ww/2)+'" y="132" width="'+ww+'" height="12" rx="2" fill="#2B1B18" opacity=".72"/>';
+function f1(v){ return Math.round(v*10)/10 }
+/* The centre line of the track: rows that wind back and forth, joined by
+   half circle bends, with a gentle S curve along every row. Each point carries
+   its distance along the line, so anything can be placed by "how far". */
+function trackShape(W,need,k){
+  var G=Math.round(112*k), R=G/2, pad=Math.round(40*k), A=6*k,
+      xa=R+pad, xb=Math.max(R+pad+60,W-R-pad), lane=xb-xa,
+      top=Math.round(50*k), step=3, pts=[], L, j, i;
+  for(L=1;L<12;L++) if(L*lane+(L-1)*Math.PI*R>=need) break;
+  for(j=0;j<L;j++){
+    var y0=top+j*G, dir=j%2?-1:1, m=Math.ceil(lane/step);
+    for(i=0;i<=m;i++){
+      var u=i/m, x=dir>0?xa+u*lane:xb-u*lane, v=(x-xa)/lane;
+      pts.push({x:x,y:y0+A*Math.sin(2*Math.PI*v)*Math.sin(Math.PI*v),k:0});
+    }
+    if(j<L-1){
+      var cx=dir>0?xb:xa, cy=y0+R, mt=Math.ceil(Math.PI*R/step);
+      for(i=1;i<mt;i++){
+        var th=dir>0 ? -Math.PI/2+i/mt*Math.PI : -Math.PI/2-i/mt*Math.PI;
+        pts.push({x:cx+R*Math.cos(th),y:cy+R*Math.sin(th),k:dir});
+      }
+    }
   }
-  return '<g class="car">'+
-    '<rect x="'+bx+'" y="120" width="'+CW+'" height="32" rx="6" fill="#EFE4CC" stroke="#0C0A09"/>'+
-    '<rect x="'+bx+'" y="120" width="'+CW+'" height="7" rx="3" fill="'+col+'"/>'+win+
-    '<circle cx="'+(bx+CW*.24)+'" cy="158" r="'+r+'" fill="#19140F" stroke="'+col+'" stroke-width="2.5"/>'+
-    '<circle cx="'+(bx+CW*.76)+'" cy="158" r="'+r+'" fill="#19140F" stroke="'+col+'" stroke-width="2.5"/>'+
-    lbl+'</g>';
+  var s=0; pts[0].s=0;
+  for(i=1;i<pts.length;i++){
+    s+=Math.sqrt(Math.pow(pts[i].x-pts[i-1].x,2)+Math.pow(pts[i].y-pts[i-1].y,2));
+    pts[i].s=s;
+  }
+  return {pts:pts,len:s,H:top+(L-1)*G+Math.round(54*k)};
 }
-function loco(){
-  return '<g>'+
-    '<rect x="-96" y="114" width="96" height="38" rx="7" fill="#7B1E2B" stroke="#0C0A09"/>'+
-    '<rect x="-14" y="114" width="14" height="38" rx="6" fill="#5E141F"/>'+
-    '<rect x="-96" y="92" width="40" height="60" rx="6" fill="#8E2433" stroke="#0C0A09"/>'+
-    '<rect x="-88" y="100" width="24" height="18" rx="3" fill="#2B1B18" opacity=".75"/>'+
-    '<rect x="-26" y="96" width="16" height="22" rx="3" fill="#5E141F"/>'+
-    '<rect x="-30" y="92" width="24" height="8" rx="4" fill="#C9A227"/>'+
-    '<rect x="-96" y="148" width="96" height="5" fill="#C9A227" opacity=".8"/>'+
-    '<circle cx="-24" cy="156" r="12" fill="#19140F" stroke="#C9A227" stroke-width="3"/>'+
-    '<circle cx="-58" cy="156" r="12" fill="#19140F" stroke="#C9A227" stroke-width="3"/>'+
-    '<circle cx="-86" cy="159" r="9"  fill="#19140F" stroke="#C9A227" stroke-width="2.5"/>'+
-    '<g transform="translate(-18,92)">'+
-      '<circle class="smoke" r="7" fill="#F3E7CE"/>'+
-      '<circle class="smoke" r="7" fill="#F3E7CE"/>'+
-      '<circle class="smoke" r="7" fill="#F3E7CE"/>'+
-    '</g></g>';
+function at(s){
+  var p=J.pts, a=0, b=p.length-1, m;
+  if(s<=0) return {x:p[0].x,y:p[0].y,k:p[0].k};
+  if(s>=p[b].s) return {x:p[b].x,y:p[b].y,k:p[b].k};
+  while(b-a>1){ m=(a+b)>>1; if(p[m].s<=s) a=m; else b=m }
+  var u=(s-p[a].s)/Math.max(1e-6,p[b].s-p[a].s);
+  return {x:p[a].x+(p[b].x-p[a].x)*u, y:p[a].y+(p[b].y-p[a].y)*u, k:p[a].k};
 }
-function stopX(s,span,n){
-  /* stations by date, then nudged apart so every carriage has room */
-  var xs=[],i,G=CW+12;
-  for(i=0;i<n;i++) xs.push(X0+Math.max(0,Math.min(1,daysTo(s[i].date)/span))*XW);
-  for(i=1;i<n;i++) if(xs[i]<xs[i-1]+G) xs[i]=xs[i-1]+G;
-  if(n && xs[n-1]>X0+XW){ xs[n-1]=X0+XW;
-    for(i=n-2;i>=0;i--) if(xs[i]>xs[i+1]-G) xs[i]=xs[i+1]-G }
-  return xs.map(Math.round);
+/* where something sits beside the line: side 1 is the side the day numbers
+   use (the outside of every bend), side -1 is the other one */
+function beside(s,off,side){
+  var p=at(s), a=at(s+2), b=at(s-2), ang=Math.atan2(a.y-b.y,a.x-b.x),
+      sd=(p.k===-1?-1:1)*side, nx=Math.sin(ang)*sd, ny=-Math.cos(ang)*sd;
+  return {x:p.x+nx*off, y:p.y+ny*off, nx:nx, ny:ny, p:p, a:ang};
+}
+function anchor(nx){ return nx>.55?"start":nx<-.55?"end":"middle" }
+function linePath(off){
+  /* the centre line, or a line running parallel to it */
+  var p=J.pts, d="", i;
+  for(i=0;i<p.length;i++){
+    var a=p[Math.min(p.length-1,i+1)], b=p[Math.max(0,i-1)],
+        ang=Math.atan2(a.y-b.y,a.x-b.x),
+        x=p[i].x+Math.sin(ang)*off, y=p[i].y-Math.cos(ang)*off;
+    d+=(i?"L":"M")+f1(x)+" "+f1(y);
+  }
+  return d;
+}
+function sidePath(s1,s2,off,side){
+  var d="", s, n=Math.max(2,Math.ceil((s2-s1)/3));
+  for(var i=0;i<=n;i++){ s=s1+(s2-s1)*i/n; var q=beside(s,off,side);
+    d+=(i?"L":"M")+f1(q.x)+" "+f1(q.y) }
+  return d;
+}
+function bufferStop(s,k){
+  var q=beside(s,0,1), deg=q.a*180/Math.PI, h=Math.round(11*k);
+  return '<g transform="translate('+f1(q.x)+','+f1(q.y)+') rotate('+f1(deg)+')">'+
+    '<rect x="-3" y="'+(-h)+'" width="6" height="'+(2*h)+'" rx="1.5" fill="#B8323F" stroke="#1A0E10"/>'+
+    '<rect x="-3" y="-3" width="6" height="6" fill="#F3E7CE" opacity=".9"/></g>';
+}
+function defs(){
+  return '<defs>'+
+    '<linearGradient id="gRoof" x1="0" y1="0" x2="0" y2="1">'+
+      '<stop offset="0" stop-color="#ADA391"/><stop offset=".22" stop-color="#E3DAC6"/>'+
+      '<stop offset=".5" stop-color="#F4EEE1"/><stop offset=".78" stop-color="#DDD3BF"/>'+
+      '<stop offset="1" stop-color="#A39985"/></linearGradient>'+
+    '<linearGradient id="gLoco" x1="0" y1="0" x2="0" y2="1">'+
+      '<stop offset="0" stop-color="#3E0C15"/><stop offset=".3" stop-color="#86222F"/>'+
+      '<stop offset=".5" stop-color="#A3374A"/><stop offset=".7" stop-color="#7E1E2B"/>'+
+      '<stop offset="1" stop-color="#3A0B13"/></linearGradient>'+
+    '<linearGradient id="gGlass" x1="0" y1="0" x2="1" y2="1">'+
+      '<stop offset="0" stop-color="#3B5361"/><stop offset=".55" stop-color="#16222A"/>'+
+      '<stop offset="1" stop-color="#0D1418"/></linearGradient>'+
+    '<linearGradient id="gBeam" x1="0" y1="0" x2="1" y2="0">'+
+      '<stop offset="0" stop-color="#FFE3A0" stop-opacity=".5"/>'+
+      '<stop offset="1" stop-color="#FFE3A0" stop-opacity="0"/></linearGradient>'+
+  '</defs>';
+}
+/* a carriage, drawn around its own centre, front pointing right */
+function carSvg(i,col,name,k){
+  var L=J.Lc, w=J.Wc, h=w/2, x=-L/2, v="", j, vw=Math.round(4*k), vh=Math.max(3,Math.round(3.6*k));
+  for(j=-1;j<=1;j+=2) v+='<rect x="'+f1(j*L*.38-vw/2)+'" y="'+f1(-vh/2)+'" width="'+vw+'" height="'+vh+
+    '" rx="1" fill="#8F8674" stroke="#6E6656" stroke-width=".5"/>';
+  var fs=Math.max(7,Math.round(7.4*k)), nm=svgEsc(String(name).slice(0,L>52?7:5).toUpperCase());
+  return '<g id="car'+i+'" class="veh">'+
+    '<rect x="'+f1(x+1.6)+'" y="'+f1(-h+2.6)+'" width="'+L+'" height="'+w+'" rx="3" fill="#000" opacity=".42"/>'+
+    '<rect x="'+f1(x-2.2)+'" y="-3.5" width="'+f1(L+4.4)+'" height="7" rx="1.5" fill="#1C1714"/>'+
+    '<rect x="'+x+'" y="'+(-h)+'" width="'+L+'" height="'+w+'" rx="3" fill="url(#gRoof)" stroke="#191310" stroke-width=".9"/>'+
+    '<rect x="'+f1(x+2)+'" y="'+f1(-h+.7)+'" width="'+(L-4)+'" height="2.1" rx="1" fill="'+col+'"/>'+
+    '<rect x="'+f1(x+2)+'" y="'+f1(h-2.8)+'" width="'+(L-4)+'" height="2.1" rx="1" fill="'+col+'"/>'+
+    '<line x1="'+f1(x+3)+'" y1="0" x2="'+f1(-x-3)+'" y2="0" stroke="#FFFFFF" stroke-opacity=".35" stroke-width=".7"/>'+
+    v+
+    '<g class="rn"><text x="0" y="'+f1(fs*.36+h*.5)+'" text-anchor="middle" font-size="'+fs+
+      '" font-weight="700" fill="#4A3C31" letter-spacing=".04em">'+nm+'</text></g>'+
+  '</g>';
+}
+/* the engine: a diesel, cab at the front, cooling fans on the roof */
+function locoSvg(k){
+  var L=J.Ll, w=J.Wc+Math.round(2*k), h=w/2, x=-L/2, f=L/2, r=Math.round(6*k),
+      g="", j, fan=Math.round(4.4*k);
+  for(j=0;j<7;j++){ var gx=f1(x+L*.42+j*L*.045);
+    g+='<line x1="'+gx+'" y1="'+f1(-h+3)+'" x2="'+gx+'" y2="'+f1(h-3)+'" stroke="#000" stroke-opacity=".32" stroke-width=".9"/>' }
+  function fanAt(cx){ return '<circle cx="'+f1(cx)+'" cy="0" r="'+fan+'" fill="#24100F" stroke="#4B1C22" stroke-width="1.1"/>'+
+    '<path d="M'+f1(cx-fan+1.2)+' 0H'+f1(cx+fan-1.2)+'M'+f1(cx)+' '+f1(-fan+1.2)+'V'+f1(fan-1.2)+
+    '" stroke="#5A2A30" stroke-width=".8"/>' }
+  return '<g id="loco" class="veh">'+
+    '<path d="M'+f1(f-1)+' -6L'+f1(f+52*k)+' '+f1(-20*k)+'L'+f1(f+52*k)+' '+f1(20*k)+'L'+f1(f-1)+' 6Z" fill="url(#gBeam)"/>'+
+    '<rect x="'+f1(x+1.8)+'" y="'+f1(-h+3)+'" width="'+L+'" height="'+w+'" rx="4" fill="#000" opacity=".45"/>'+
+    '<path d="M'+f1(x+3)+' '+f1(-h)+'H'+f1(f-r)+'Q'+f1(f)+' '+f1(-h)+' '+f1(f)+' '+f1(-h+r)+
+      'V'+f1(h-r)+'Q'+f1(f)+' '+f1(h)+' '+f1(f-r)+' '+f1(h)+'H'+f1(x+3)+'Q'+f1(x)+' '+f1(h)+' '+f1(x)+' '+f1(h-3)+
+      'V'+f1(-h+3)+'Q'+f1(x)+' '+f1(-h)+' '+f1(x+3)+' '+f1(-h)+'Z" fill="url(#gLoco)" stroke="#16080B" stroke-width="1"/>'+
+    '<path d="M'+f1(f-4*k)+' '+f1(-h+1.5)+'Q'+f1(f-.6)+' '+f1(-h+1.5)+' '+f1(f-.6)+' '+f1(-h+r)+'V'+f1(h-r)+
+      'Q'+f1(f-.6)+' '+f1(h-1.5)+' '+f1(f-4*k)+' '+f1(h-1.5)+'Z" fill="#D9B13A"/>'+
+    '<rect x="'+f1(f-15*k)+'" y="'+f1(-h+2.4)+'" width="'+f1(8*k)+'" height="'+f1(w-4.8)+'" rx="2" fill="url(#gGlass)"/>'+
+    '<line x1="'+f1(f-13.5*k)+'" y1="'+f1(-h+4)+'" x2="'+f1(f-9*k)+'" y2="'+f1(-h+4)+'" stroke="#9FC2D3" stroke-opacity=".55" stroke-width=".9"/>'+
+    '<rect x="'+f1(x+2.5)+'" y="'+f1(-h+2.4)+'" width="'+f1(5*k)+'" height="'+f1(w-4.8)+'" rx="1.6" fill="url(#gGlass)" opacity=".8"/>'+
+    g+fanAt(x+L*.22)+fanAt(x+L*.34)+
+    '<circle cx="'+f1(x+L*.78)+'" cy="0" r="'+f1(2.2*k)+'" fill="#120708"/>'+
+    '<line x1="'+f1(x+4)+'" y1="'+f1(-h+1)+'" x2="'+f1(f-5*k)+'" y2="'+f1(-h+1)+'" stroke="#D9B13A" stroke-opacity=".7" stroke-width=".8"/>'+
+    '<line x1="'+f1(x+4)+'" y1="'+f1(h-1)+'" x2="'+f1(f-5*k)+'" y2="'+f1(h-1)+'" stroke="#D9B13A" stroke-opacity=".7" stroke-width=".8"/>'+
+    '<circle cx="'+f1(f-1.2)+'" cy="'+f1(-h+3.2)+'" r="1.6" fill="#FFF3C9"/>'+
+    '<circle cx="'+f1(f-1.2)+'" cy="'+f1(h-3.2)+'" r="1.6" fill="#FFF3C9"/>'+
+  '</g>';
 }
 function stopRun(){
   if(J.raf){ cancelAnimationFrame(J.raf); J.raf=0 }
   var b=$("runBtn"); if(b) b.disabled=false;
 }
 function buildJourney(){
-  var sec=$("journey"), s=sorted();
+  var sec=$("journey"), s=sorted(), svg=$("jsvg");
   stopRun();
   if(s.length<1){ sec.hidden=true; return }
   sec.hidden=false;
-  J.n=Math.min(s.length,6); geo(J.n);
-  $("jsvg").setAttribute("viewBox","0 0 "+VBW+" 215");
-  var span=Math.max(5,daysTo(s[s.length-1].date));
+  var n=J.n=Math.min(s.length,6);
+  var W=Math.round(svg.getBoundingClientRect().width||sec.clientWidth-28||340);
+  W=Math.max(280,W);
+  var k=J.k= W>=700?1.3 : W>=480?1.12 : 1;
+  J.Ll=Math.round(60*k); J.Lc=Math.round((n>4&&W<480?42:48)*k); J.Wc=Math.round(17*k); J.gc=Math.round(4*k);
+  var hb=15*k, i, d;
+  var last=Math.max(0,daysTo(s[n-1].date)), D=Math.min(62,Math.max(30,last+1));
+  var train=J.Ll+n*(J.Lc+J.gc);
+  J.Sdep=train+Math.round(16*k);                       /* engine's nose, waiting in the depot */
+  J.S0=J.Sdep+Math.round(18*k);                        /* today */
+  var gmin=Math.round(24*k), gmax=Math.round(46*k), endpad=J.Ll+J.Lc+Math.round(34*k);
+  var sh=trackShape(W,J.S0+D*gmin+endpad,k);
+  J.pts=sh.pts;
+  J.gap=Math.min(gmax,(sh.len-J.S0-endpad)/D);
+  J.Send=Math.min(sh.len,J.S0+D*J.gap+endpad);
+  J.D=D;
+  /* cut the line where the month ends */
+  var cut=[]; for(i=0;i<sh.pts.length && sh.pts[i].s<J.Send;i++) cut.push(sh.pts[i]);
+  var e=at(J.Send); cut.push({x:e.x,y:e.y,k:e.k,s:J.Send}); J.pts=cut;
+  var H=Math.round(Math.max.apply(null,cut.map(function(p){return p.y}))+54*k);
+  svg.setAttribute("viewBox","0 0 "+W+" "+H);
+
+  /* the track itself: stone bed, wooden sleepers, two steel rails */
+  var c=linePath(0), gg=Math.round(6.2*k), h=defs()+
+    '<path d="'+c+'" fill="none" stroke="#17120F" stroke-width="'+f1(2*hb+5)+'" stroke-linejoin="round" opacity=".7"/>'+
+    '<path d="'+c+'" fill="none" stroke="#3E362F" stroke-width="'+f1(2*hb)+'" stroke-linejoin="round"/>'+
+    '<path d="'+c+'" fill="none" stroke="#4C433A" stroke-width="'+f1(2*hb-6)+'" stroke-linejoin="round" '+
+      'stroke-dasharray="1.2 2.4" opacity=".55"/>'+
+    '<path d="'+c+'" fill="none" stroke="#5D4836" stroke-width="'+f1(22*k)+'" stroke-dasharray="'+f1(3.6*k)+' '+f1(5.4*k)+'"/>';
+  [gg,-gg].forEach(function(o){ var rp=linePath(o);
+    h+='<path d="'+rp+'" fill="none" stroke="#17130F" stroke-width="'+f1(3.2*k)+'"/>'+
+       '<path d="'+rp+'" fill="none" stroke="#C9C3B8" stroke-width="'+f1(1.5*k)+'"/>' });
+
+  /* the depot at the start, and a buffer stop at each end */
+  h+='<path d="'+sidePath(4,J.Sdep,hb+7*k,-1)+'" fill="none" stroke="#4A3F36" stroke-width="'+f1(9*k)+'" stroke-linecap="round"/>';
+  var ds=beside(J.Sdep*.5,hb+24*k,-1);
+  h+='<text x="'+f1(ds.x)+'" y="'+f1(ds.y+3.5*k)+'" text-anchor="'+anchor(ds.nx)+'" font-size="'+f1(9.5*k)+
+     '" font-weight="700" letter-spacing=".22em" fill="#C9A227">DEPOT</text>';
+  h+=bufferStop(2,k)+bufferStop(J.Send-3,k);
+
+  /* a mark and a number for every day of the month ahead */
+  var t0=today(), ticks="", fs=f1(9.5*k);
+  for(d=0;d<=D;d++){
+    var sd=J.S0+d*J.gap, a=beside(sd,hb-1,1), b=beside(sd,hb+5*k,1), l=beside(sd,hb+14*k,1),
+        dt=new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()+d),
+        first=dt.getDate()===1, txt=first?fmtD(dt).slice(-3):String(dt.getDate()),
+        cls="dt"+(d===0?" now":"")+(first?" mon":"");
+    ticks+='<g class="'+cls+'" id="dt'+d+'"><line x1="'+f1(a.x)+'" y1="'+f1(a.y)+'" x2="'+f1(b.x)+'" y2="'+f1(b.y)+'"/>'+
+      '<text x="'+f1(l.x)+'" y="'+f1(l.y+3.3*k)+'" text-anchor="'+anchor(l.nx)+'" font-size="'+fs+'">'+txt+'</text></g>';
+  }
+  h+='<g class="days">'+ticks+'</g>';
+
+  /* where each carriage gets off */
   J.stops=[]; J.drop=[];
-  var i,h="",sl="", xs=stopX(s,span,J.n);
-  for(i=0;i<VBW-10;i+=22) sl+='<rect x="'+i+'" y="'+(RAIL+4)+'" width="9" height="9" rx="2" fill="#3A302A"/>';
-  h+='<g>'+sl+'</g>'+
-     '<rect x="0" y="'+RAIL+'" width="'+VBW+'" height="3.5" fill="#6B5B50"/>'+
-     '<rect x="0" y="'+(RAIL+13)+'" width="'+VBW+'" height="3.5" fill="#4A3E36"/>';
-  for(i=0;i<J.n;i++){
-    var q=s[i], x=xs[i];
-    /* the loco position that leaves this carriage centred on its own post */
-    J.stops.push({x:x,tx:x+CW/2-carOff(i),p:q});
-    h+='<g><rect x="'+(x-1.5)+'" y="118" width="3" height="'+(RAIL-118)+'" fill="#6B5B50"/>'+
-       '<circle class="lamp" id="lamp'+i+'" cx="'+x+'" cy="114" r="7" fill="#3A302A" '+
-         'stroke="'+NET[q.net].c+'" stroke-width="2.5"/>'+
-       '<text x="'+x+'" y="96" text-anchor="middle" fill="rgba(243,231,206,.78)" '+
-         'font-family="ui-monospace,monospace" font-size="14" font-weight="700">'+svgEsc(q.name)+'</text>'+
-       '<text x="'+x+'" y="'+(RAIL+34)+'" text-anchor="middle" fill="rgba(243,231,206,.45)" '+
-         'font-family="ui-monospace,monospace" font-size="12.5">'+fmtD(q.date)+'</text></g>';
-    J.drop.push(null);
+  var offs=[], prev=J.Sdep, st="", lastS=-1e9, lvl=0;
+  for(i=0;i<n;i++){
+    offs.push(J.Ll+J.gc+(n-1-i)*(J.Lc+J.gc)+J.Lc/2);
   }
-  var cg="";
-  for(i=0;i<J.n;i++) cg+='<g id="car'+i+'">'+
-    carriage(0,NET[s[i].net].c,s[i].name)+'</g>';
-  h+='<g id="cars">'+cg+'</g><g id="loco">'+loco()+'</g>';
-  $("jsvg").innerHTML=h;
-  $("jsub").textContent=J.n+(J.n===1?" carriage, ":" carriages, ")+span+" days of track"+
-    (s.length>J.n?" (first "+J.n+" of "+s.length+" numbers)":"");
+  J.offs=offs;
+  for(i=0;i<n;i++){
+    var q=s[i], di=Math.max(0,Math.min(D,daysTo(q.date))), sdd=J.S0+di*J.gap;
+    var nose=Math.max(prev,sdd+offs[i]); prev=nose;
+    J.stops.push({s:sdd,nose:nose,p:q}); J.drop.push(null);
+    lvl = sdd-lastS < 64*k ? lvl+1 : 0; lastS=sdd;
+    var lp=beside(sdd,hb+6*k,-1), le=beside(sdd,hb-1,-1), np=beside(sdd,hb+17*k+lvl*13*k,-1), col=NET[q.net].c;
+    st+='<g><line x1="'+f1(le.x)+'" y1="'+f1(le.y)+'" x2="'+f1(lp.x)+'" y2="'+f1(lp.y)+'" stroke="'+col+'" stroke-width="1.4" opacity=".7"/>'+
+      '<circle class="lamp" id="lamp'+i+'" cx="'+f1(lp.x)+'" cy="'+f1(lp.y)+'" r="'+f1(4.4*k)+'" fill="#2A221D" stroke="'+col+'" stroke-width="2"/>'+
+      '<text x="'+f1(np.x)+'" y="'+f1(np.y+4*k)+'" text-anchor="'+anchor(np.nx)+'" font-size="'+f1(11*k)+
+        '" font-weight="700" fill="#F3E7CE">'+svgEsc(q.name)+'</text></g>';
+  }
+  h+='<g class="stations">'+st+'</g>';
+
+  var cg=""; for(i=0;i<n;i++) cg+=carSvg(i,NET[s[i].net].c,s[i].name,k);
+  h+='<g id="cars">'+cg+'</g>'+locoSvg(k);
+  svg.innerHTML='<g font-family="ui-monospace,SFMono-Regular,Menlo,monospace">'+h+'</g>';
+  $("jsub").textContent=n+(n===1?" carriage, ":" carriages, ")+D+" days of track from today"+
+    (s.length>n?" (first "+n+" of "+s.length+" numbers)":"");
   $("jcall").innerHTML=INTRO;
-  /* waiting at the start with the whole train in view */
-  J.start=8+CW-carOff(0);
-  place(J.start);
+  J.lit=-1;
+  place(J.Sdep);
 }
-/* carriage 0 is at the back and gets off first, so nothing has to reverse */
-function carOff(i){ return -LC-(J.n-1-i)*(CW+8) }
-function place(tx){
-  var i, g;
-  g=document.getElementById("loco"); if(g) g.setAttribute("transform","translate("+tx+",0)");
+function vehAt(c,len){
+  var a=at(c+len*.36), b=at(c-len*.36), ang=Math.atan2(a.y-b.y,a.x-b.x);
+  return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, a:ang};
+}
+function setVeh(el,v){
+  if(!el) return;
+  el.setAttribute("transform","translate("+f1(v.x)+","+f1(v.y)+") rotate("+f1(v.a*180/Math.PI)+")");
+  var t=el.querySelector(".rn"); if(t) t.setAttribute("transform",Math.cos(v.a)<0?"rotate(180)":"");
+}
+/* put the whole train down with the engine's nose at "nose" along the line */
+function place(nose){
+  var i;
+  J.sf=nose;
+  setVeh(document.getElementById("loco"),vehAt(nose-J.Ll/2,J.Ll));
   for(i=0;i<J.n;i++){
-    var c=document.getElementById("car"+i); if(!c) continue;
-    var x = J.drop[i]!==null ? J.drop[i] : tx+carOff(i);
-    c.setAttribute("transform","translate("+x+",0)");
+    var c = J.drop[i]!==null ? J.drop[i] : nose-J.offs[i];
+    setVeh(document.getElementById("car"+i),vehAt(c,J.Lc));
   }
+  /* light up the days the engine has passed */
+  var d=Math.min(J.D,Math.floor((nose-J.Ll*.2-J.S0)/J.gap));
+  while(J.lit<d){ J.lit++; var g=document.getElementById("dt"+J.lit); if(g) g.classList.add("past") }
 }
 function runMonth(){
   if(J.raf) return;
@@ -765,41 +900,46 @@ function runMonth(){
   var i; for(i=0;i<J.n;i++){ J.drop[i]=null;
     var c=document.getElementById("car"+i); if(c) c.classList.remove("off");
     var l=document.getElementById("lamp"+i); if(l) l.classList.remove("hit") }
-  var segs=[],t=0,prev=J.start, D=Math.max(1,VBW);
+  var ds=document.querySelectorAll("#jsvg .dt.past"); for(i=0;i<ds.length;i++) ds[i].classList.remove("past");
+  J.lit=-1;
+  var segs=[],t=0,prev=J.Sdep;
+  function dur(a,b){ return reduce?1:(650+(b-a)/J.gap*105) }
   for(i=0;i<J.stops.length;i++){
-    var to=Math.max(prev,J.stops[i].tx), dur=reduce?1:(520+(to-prev)/D*2500);
-    segs.push({m:1,a:prev,b:to,s:t,d:dur}); t+=dur;
-    segs.push({m:0,a:to,i:i,s:t,d:reduce?1:950}); t+=reduce?1:950;
+    var to=J.stops[i].nose, dd=dur(prev,to);
+    segs.push({m:1,a:prev,b:to,s:t,d:dd}); t+=dd;
+    segs.push({m:0,a:to,i:i,s:t,d:reduce?1:1000}); t+=reduce?1:1000;
     prev=to;
   }
-  /* the empty engine runs on out of the station */
-  var out=VBW+110, od=reduce?1:(400+(out-prev)/D*2000);
+  /* the empty engine runs on to the end of the month */
+  var out=J.Send-6*J.k, od=dur(prev,out);
   segs.push({m:1,a:prev,b:out,s:t,d:od}); t+=od; prev=out;
   var total=t+(reduce?1:300), t0=performance.now(), done={};
   $("runBtn").disabled=true;
+  place(J.Sdep);
   function frame(now){
-    var e=now-t0, k, seg=null;
+    var e=Math.max(0,now-t0), k, seg=null;
     for(k=0;k<segs.length;k++) if(e>=segs[k].s && e<segs[k].s+segs[k].d){ seg=segs[k]; break }
     if(seg){
       if(seg.m){ var u=(e-seg.s)/seg.d; u=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
         place(seg.a+(seg.b-seg.a)*u) }
       else {
         place(seg.a);
-        if(!done[seg.i]){ done[seg.i]=1; dropCar(seg.i,seg.a) }
+        if(!done[seg.i]){ done[seg.i]=1; dropCar(seg.i) }
       }
     } else place(prev);
     if(e<total){ J.raf=requestAnimationFrame(frame) }
     else{ J.raf=0; $("runBtn").disabled=false; place(prev);
+      for(k=0;k<J.n;k++) if(!done[k]){ done[k]=1; dropCar(k) }
       $("jcall").innerHTML="That is one month. <b>"+J.n+
         (J.n===1?" carriage":" carriages")+"</b> left along the way, "+
         '<span class="amt">'+rs(monthly())+"</span> gone, and the train starts the whole run again "+
-        "on the first of next month." }
+        "from the depot next month." }
   }
   J.raf=requestAnimationFrame(frame);
 }
-function dropCar(i,tx){
+function dropCar(i){
   var st=J.stops[i], c=document.getElementById("car"+i);
-  J.drop[i]=tx+carOff(i);                 /* stays exactly where it stopped: centred on its post */
+  J.drop[i]=st.nose-J.offs[i];            /* uncoupled: it stays right where it stopped */
   if(c) c.classList.add("off");
   var l=document.getElementById("lamp"+i); if(l) l.classList.add("hit");
   var q=st.p;
