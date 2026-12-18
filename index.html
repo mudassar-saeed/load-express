@@ -39,9 +39,9 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
 .tick .bar h1{font-size:clamp(23px,5.4vw,31px);color:#F2D98B;letter-spacing:.01em}
 .tick .bar .no{font-size:13px;opacity:.85;letter-spacing:.09em}
 .tick .body{padding:18px 22px 20px}
-.lede{font-size:clamp(16px,3.6vw,19px);line-height:1.5;margin:0 0 14px;max-width:62ch}
+.lede{font-size:clamp(16px,3.6vw,19px);line-height:1.5;margin:0 0 14px;max-width:none}
 .quote{border-left:3px solid var(--gold);padding:2px 0 2px 14px;margin:0 0 16px;
-  font-style:italic;font-size:clamp(16px,3.8vw,20px);line-height:1.45;max-width:54ch}
+  font-style:italic;font-size:clamp(16px,3.8vw,20px);line-height:1.45;max-width:none}
 .quote cite{display:block;font-style:normal;font-size:12.5px;letter-spacing:.08em;
   text-transform:uppercase;color:var(--muted);margin-top:7px}
 
@@ -125,8 +125,9 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
 .row .st{font:700 12px/1.2 ui-monospace,monospace;text-align:right;letter-spacing:.07em;
   white-space:nowrap}
 .st.a{color:#79C7A0}.st.b{color:var(--amber)}.st.c{color:#FF7D8F}
-.empty{color:rgba(243,231,206,.42);font:400 14px/1.6 ui-serif,Georgia,serif;
-  text-align:center;padding:26px 12px;font-style:italic}
+.empty{color:rgba(243,231,206,.5);font:400 14.5px/1.65 ui-serif,Georgia,serif;
+  text-align:center;padding:26px 16px;max-width:46ch;margin:0 auto}
+.empty b{display:block;color:var(--flapink);font-weight:700;font-size:16px;margin-bottom:7px}
 .plat{display:flex;justify-content:space-between;align-items:center;
   margin-top:14px;padding:11px 12px 0;border-top:1px solid rgba(243,231,206,.12);
   color:rgba(243,231,206,.5);font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.16em}
@@ -156,14 +157,15 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
 @keyframes puff{0%{opacity:.55;transform:translate(0,0) scale(.5)}
   100%{opacity:0;transform:translate(-26px,-46px) scale(2.1)}}
 .lamp.hit{fill:var(--amber)}
-#cars > g.off{opacity:.3;transition:opacity .45s ease}
+#cars > g.off{opacity:.42;transition:opacity .45s ease}
+#cars > g.off text{display:none}   /* the station post already names it */
 @media(prefers-reduced-motion:reduce){ .smoke{animation:none;opacity:0} }
 
 /* ---------- panels ---------- */
 .panel{background:var(--cream);border-radius:14px;padding:20px 20px 22px;margin:22px 0 0;
   box-shadow:0 14px 34px -24px rgba(43,27,24,.55)}
 .panel h2{font-size:clamp(19px,4.4vw,23px);margin-bottom:5px}
-.panel .sub2{color:var(--muted);font-size:14.5px;margin:0 0 16px;max-width:60ch}
+.panel .sub2{color:var(--muted);font-size:14.5px;margin:0 0 16px;max-width:none}
 .f{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .f .full{grid-column:1/-1}
 label{display:block;font:600 11.5px/1 ui-monospace,monospace;letter-spacing:.11em;
@@ -203,7 +205,7 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
   transition:width .5s cubic-bezier(.2,.7,.3,1)}
 .lrow.top .who{color:var(--wine)}
 .lrow.top .tr i{background:linear-gradient(90deg,var(--wine),#A33246)}
-.mline{font-size:15px;line-height:1.55;margin:14px 0 0;max-width:62ch}
+.mline{font-size:15px;line-height:1.55;margin:14px 0 0;max-width:none}
 .mline b{font-weight:700}
 @media(max-width:560px){ .grid3{grid-template-columns:1fr 1fr} .grid3 .cell:last-child{grid-column:1/-1} }
 .note{font-size:13px;color:var(--muted);margin:12px 0 0;line-height:1.5}
@@ -458,8 +460,9 @@ function render(){
   $("heroline").innerHTML=line;
   /* rows */
   if(!s.length){
-    host.innerHTML='<div class="empty">The board is empty. Add the first number below, '+
-      'or let me fill in an example family.</div>';
+    host.innerHTML='<div class="empty"><b>Nobody is on the board yet.</b>'+
+      'Add the first number below, with the day its package runs out. '+
+      'Or press the button under the board to see an example family first.</div>';
   } else {
     var h="";
     for(i=0;i<s.length;i++){
@@ -479,7 +482,7 @@ function render(){
     var xs=host.querySelectorAll(".x"),j;
     for(j=0;j<xs.length;j++) xs[j].addEventListener("click",function(){
       var nm=sorted()[+this.getAttribute("data-i")];
-      people=people.filter(function(q){ return q!==nm }); hint(""); render();
+      preview=false; people=people.filter(function(q){ return q!==nm }); hint(""); render();
     });
   }
   money(); buildJourney();
@@ -492,8 +495,8 @@ function safe(s){ return String(s).replace(/[&<>"]/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c] }) }
 
 /* ---------------- storage ---------------- */
-var shared=false;
-function save(){ if(shared) return; try{ localStorage.setItem("loadexpress",
+var shared=false, preview=false;
+function save(){ if(shared||preview) return; try{ localStorage.setItem("loadexpress",
   JSON.stringify(people.map(function(p){ return {name:p.name,net:p.net,pkg:p.pkg,
     code:p.code||"",payer:p.payer||"",price:p.price,date:p.date.getFullYear()+"-"+(p.date.getMonth()+1)+"-"+p.date.getDate()} }))) }catch(e){} }
 function load(){ try{
@@ -537,6 +540,7 @@ function add(){
   if(!nm){ hint("Give them a name first, even just Ammi or Abbu."); $("pname").focus(); return }
   if(!d){ hint("Pick the day the package runs out."); $("pdate").focus(); return }
   if(people.length>=12){ hint("Twelve numbers is enough for any house."); return }
+  if(preview){ people=[]; preview=false }
   people.push({name:nm,net:$("pnet").value,pkg:pk,price:pr,date:d,
     code:v>=0?PKG[v].c:"", payer:($("ppayer").value||"Me").trim().slice(0,14)||"Me"});
   $("pname").value=""; defDate(); hint(""); render();
@@ -550,7 +554,8 @@ function demo(){
     {name:"Bilal", net:"ufone",pkg:"Super Card Plus",      price:449, date:mk(1),  code:"*250#",   payer:"Me"},
     {name:"Me",    net:"jazz", pkg:"Monthly Premium 25GB", price:739, date:mk(19), code:"*2000#",  payer:"Me"}
   ];
-  hint("Four numbers, four different dates, and one person paying for three of them.");
+  preview=true;
+  hint("An example, not saved. Add your own below and this clears.");
   render();
 }
 /* ---------------- share by link, no account ---------------- */
@@ -619,9 +624,9 @@ function readHash(){
 var RAIL=168, X0=70, XW=890, VBW=1000, J={raf:0,drop:[],stops:[],n:0};
 function geo(){
   var w=($("journey").clientWidth||400);
-  if(w<520){ VBW=560; X0=52; XW=452 }
-  else if(w<760){ VBW=760; X0=62; XW=648 }
-  else { VBW=1000; X0=70; XW=890 }
+  if(w<520){ VBW=560; X0=52; XW=440 }
+  else if(w<760){ VBW=760; X0=62; XW=620 }
+  else { VBW=1000; X0=70; XW=830 }
 }
 function svgEsc(t){ return String(t).replace(/[&<>"]/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c] }) }
@@ -738,8 +743,7 @@ function runMonth(){
 }
 function dropCar(i){
   var st=J.stops[i], c=document.getElementById("car"+i);
-  J.drop[i]=st.x+carOff(i)+ (X0+st.f*XW - (X0+st.f*XW));
-  J.drop[i]=X0+st.f*XW+carOff(i);
+  J.drop[i]=st.x+42;                      /* body spans x-84..x, so this centres it on the post */
   if(c) c.classList.add("off");
   var l=document.getElementById("lamp"+i); if(l) l.classList.add("hit");
   var q=st.p;
@@ -923,7 +927,7 @@ function boot(){
   $("demoBtn").addEventListener("click",demo);
   $("shareBtn").addEventListener("click",share);
   $("clearBtn").addEventListener("click",function(){
-    people=[]; hint("Board cleared."); render() });
+    preview=false; people=[]; hint("Board cleared."); render(); save() });
   $("pname").addEventListener("keydown",function(e){ if(e.key==="Enter") add() });
   $("linkBtn").addEventListener("click",shareLink);
   $("icsBtn").addEventListener("click",saveIcs);
@@ -935,6 +939,7 @@ function boot(){
 }
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else boot();
 window.__le={render:render,demo:demo,card:card,money:money,pack:pack,unpack:unpack,ics:ics,
+  get preview(){return preview},
   runMonth:runMonth,buildJourney:buildJourney,J:J,place:place,
   ledger:ledger,
   sayText:sayText,poss:poss,
