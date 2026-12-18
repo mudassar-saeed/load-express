@@ -231,7 +231,7 @@ test("When copying is refused, the link is shown to copy by hand", async functio
   a.d.getElementById("linkBtn").click(); await sleep(80);
   var b=a.d.getElementById("banner");
   ok(!b.hidden&&/#b=/.test(b.textContent),"link not shown");
-  ok(/copy it by hand/.test(a.d.getElementById("shint").textContent),"no message");
+  ok(/to copy by hand/.test(a.d.getElementById("shint").textContent),"no message");
   noErr(a);
 });
 test("Add to my calendar opens Google Calendar links, one per person, iPhone file kept", async function(){
@@ -244,7 +244,7 @@ test("Add to my calendar opens Google Calendar links, one per person, iPhone fil
   ok(/dates=20261222T090000\/20261222T093000/.test(h0),"22nd dates "+h0);
   ok(/recur=RRULE%3AFREQ%3DMONTHLY(&|$)/.test(h0),"22nd repeat "+h0);
   ok(/dates=20261231T090000/.test(h1)&&/BYMONTHDAY%3D28%2C29%2C30%2C31%3BBYSETPOS%3D-1/.test(h1),"31st repeat "+h1);
-  ok(/Ammi's%20package%20runs%20out/.test(h0),"title "+h0);
+  ok(/Ammi(%27|')s%20package%20runs%20out/.test(h0),"title "+h0);
   ok(L[0].target==="_blank","does not open a new tab");
   ok(a.d.getElementById("icsDl"),"no calendar file option");
   ok(/every month on the 22nd/.test(box.textContent)&&/on the 31st/.test(box.textContent),"labels "+box.textContent);
