@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Load Express — the departure board for your family's mobile packages</title>
+<title>Load Express: the departure board for your family's mobile packages</title>
 <meta name="description" content="Mum's package runs out, then Dad's, then my little brother's. Load Express puts every number in the house on one departure board, so you know who is next and what the month actually costs.">
 <meta name="theme-color" content="#2B1B18">
 <meta property="og:title" content="Load Express">
@@ -128,6 +128,14 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
 .empty{color:rgba(243,231,206,.5);font:400 14.5px/1.65 ui-serif,Georgia,serif;
   text-align:center;padding:26px 16px;max-width:46ch;margin:0 auto}
 .empty b{display:block;color:var(--flapink);font-weight:700;font-size:16px;margin-bottom:7px}
+.ebtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:16px}
+.btn.ghost.light{color:var(--flapink);border-color:rgba(243,231,206,.35)}
+.steps{list-style:none;counter-reset:st;margin:0;padding:12px 0 0;border-top:1px dashed var(--line);
+  display:grid;grid-template-columns:repeat(3,1fr);gap:10px 16px}
+.steps li{counter-increment:st;font-size:14.5px;line-height:1.45;display:flex;gap:9px;align-items:flex-start}
+.steps li:before{content:counter(st);flex:0 0 auto;width:22px;height:22px;border-radius:50%;
+  background:var(--wine);color:#F7E9C8;font:700 12px/22px ui-monospace,monospace;text-align:center;margin-top:1px}
+@media(max-width:700px){ .steps{grid-template-columns:1fr} }
 .plat{display:flex;justify-content:space-between;align-items:center;
   margin-top:14px;padding:11px 12px 0;border-top:1px solid rgba(243,231,206,.12);
   color:rgba(243,231,206,.5);font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.16em}
@@ -157,7 +165,7 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
 @keyframes puff{0%{opacity:.55;transform:translate(0,0) scale(.5)}
   100%{opacity:0;transform:translate(-26px,-46px) scale(2.1)}}
 .lamp.hit{fill:var(--amber)}
-#cars > g.off{opacity:.42;transition:opacity .45s ease}
+#cars > g.off{opacity:.62;transition:opacity .45s ease}
 #cars > g.off text{display:none}   /* the station post already names it */
 @media(prefers-reduced-motion:reduce){ .smoke{animation:none;opacity:0} }
 
@@ -230,6 +238,11 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
       <cite>Overheard on the platform</cite></p>
     <p class="lede">So put the whole house on one board. Every number, every expiry, in the order they run out.
       Then find out what the month actually costs, which nobody in your family has ever added up.</p>
+    <ol class="steps">
+      <li>Add each person: their network, their package and the day it runs out.</li>
+      <li>The board lists everyone in the order they run out, with the renew code for each.</li>
+      <li>See what the whole house spends a month, then share it with the family.</li>
+    </ol>
   </div>
 </div>
 
@@ -281,7 +294,7 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
       your income tax, so it is worth knowing the number.</p>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="addPanel">
     <h2>Add someone in the house</h2>
     <p class="sub2">Their name, their network, and the day the package runs out. The board sorts itself.
       Warid is Jazz now, and Telenor became Ufone on 1 July 2026, so pick the one that owns the number today.</p>
@@ -461,8 +474,15 @@ function render(){
   /* rows */
   if(!s.length){
     host.innerHTML='<div class="empty"><b>Nobody is on the board yet.</b>'+
-      'Add the first number below, with the day its package runs out. '+
-      'Or press the button under the board to see an example family first.</div>';
+      'Add each person in the house with the day their package runs out, '+
+      'and the board puts them in the order they run out.'+
+      '<div class="ebtns"><button class="btn" id="goAdd">Add the first number</button>'+
+      '<button class="btn ghost light" id="goDemo">See an example family</button></div></div>';
+    $("goAdd").addEventListener("click",function(){
+      $("addPanel").scrollIntoView({behavior:"smooth",block:"start"});
+      setTimeout(function(){ try{ $("pname").focus({preventScroll:true}) }catch(e){ $("pname").focus() } },350);
+    });
+    $("goDemo").addEventListener("click",demo);
   } else {
     var h="";
     for(i=0;i<s.length;i++){
@@ -482,7 +502,7 @@ function render(){
     var xs=host.querySelectorAll(".x"),j;
     for(j=0;j<xs.length;j++) xs[j].addEventListener("click",function(){
       var nm=sorted()[+this.getAttribute("data-i")];
-      preview=false; people=people.filter(function(q){ return q!==nm }); hint(""); render();
+      people=people.filter(function(q){ return q!==nm }); if(!people.length) preview=false; hint(""); render();
     });
   }
   money(); buildJourney();
@@ -621,27 +641,39 @@ function readHash(){
 }
 
 /* ---------------- the journey: a train that runs the month ---------------- */
-var RAIL=168, X0=70, XW=890, VBW=1000, J={raf:0,drop:[],stops:[],n:0};
-function geo(){
+var RAIL=168, X0=70, XW=890, VBW=1000, CW=84, LC=104, INTRO="",
+    J={raf:0,drop:[],stops:[],n:0,start:0};
+/* Fit the carriages to the screen: the whole train has to be visible before it
+   leaves, and each carriage needs its own stretch of track to be left on, so
+   two dates a day apart never park one carriage on top of another. */
+function geo(n){
   var w=($("journey").clientWidth||400);
-  if(w<520){ VBW=560; X0=52; XW=440 }
-  else if(w<760){ VBW=760; X0=62; XW=620 }
-  else { VBW=1000; X0=70; XW=830 }
+  VBW = w<520 ? 560 : w<760 ? 760 : 1000;
+  n=Math.max(1,n||1);
+  for(CW=84;CW>36;CW-=2){
+    X0=Math.max(40,CW/2+12);
+    XW=VBW-X0-(CW/2+LC+8);
+    var restFits = 8+CW+LC+(n-1)*(CW+8) <= VBW-6;
+    var gapsFit  = (n-1)*(CW+12) <= XW;
+    if(restFits && gapsFit) break;
+  }
 }
 function svgEsc(t){ return String(t).replace(/[&<>"]/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c] }) }
 function carriage(fx,col,label){
-  var bx=fx-84, lbl = VBW<700 ? "" :
-    '<text x="'+(bx+42)+'" y="113" text-anchor="middle" fill="#F3E7CE" '+
+  var bx=fx-CW, r=Math.min(10,Math.round(CW*.12)), ww=Math.max(10,Math.round(CW*.18)),
+      wins=CW>=60?3:2, k, win="", lbl = VBW<700 ? "" :
+    '<text x="'+(bx+CW/2)+'" y="113" text-anchor="middle" fill="#F3E7CE" '+
       'font-family="ui-monospace,monospace" font-size="13" font-weight="700">'+svgEsc(label)+'</text>';
+  for(k=0;k<wins;k++){
+    var cx=bx+CW*(k+1)/(wins+1);
+    win+='<rect x="'+(cx-ww/2)+'" y="132" width="'+ww+'" height="12" rx="2" fill="#2B1B18" opacity=".72"/>';
+  }
   return '<g class="car">'+
-    '<rect x="'+bx+'" y="120" width="84" height="32" rx="6" fill="#EFE4CC" stroke="#0C0A09"/>'+
-    '<rect x="'+bx+'" y="120" width="84" height="7" rx="3" fill="'+col+'"/>'+
-    '<rect x="'+(bx+9)+'" y="132" width="15" height="12" rx="2" fill="#2B1B18" opacity=".72"/>'+
-    '<rect x="'+(bx+34)+'" y="132" width="15" height="12" rx="2" fill="#2B1B18" opacity=".72"/>'+
-    '<rect x="'+(bx+59)+'" y="132" width="15" height="12" rx="2" fill="#2B1B18" opacity=".72"/>'+
-    '<circle cx="'+(bx+20)+'" cy="158" r="10" fill="#19140F" stroke="'+col+'" stroke-width="2.5"/>'+
-    '<circle cx="'+(bx+64)+'" cy="158" r="10" fill="#19140F" stroke="'+col+'" stroke-width="2.5"/>'+
+    '<rect x="'+bx+'" y="120" width="'+CW+'" height="32" rx="6" fill="#EFE4CC" stroke="#0C0A09"/>'+
+    '<rect x="'+bx+'" y="120" width="'+CW+'" height="7" rx="3" fill="'+col+'"/>'+win+
+    '<circle cx="'+(bx+CW*.24)+'" cy="158" r="'+r+'" fill="#19140F" stroke="'+col+'" stroke-width="2.5"/>'+
+    '<circle cx="'+(bx+CW*.76)+'" cy="158" r="'+r+'" fill="#19140F" stroke="'+col+'" stroke-width="2.5"/>'+
     lbl+'</g>';
 }
 function loco(){
@@ -662,21 +694,37 @@ function loco(){
       '<circle class="smoke" r="7" fill="#F3E7CE"/>'+
     '</g></g>';
 }
+function stopX(s,span,n){
+  /* stations by date, then nudged apart so every carriage has room */
+  var xs=[],i,G=CW+12;
+  for(i=0;i<n;i++) xs.push(X0+Math.max(0,Math.min(1,daysTo(s[i].date)/span))*XW);
+  for(i=1;i<n;i++) if(xs[i]<xs[i-1]+G) xs[i]=xs[i-1]+G;
+  if(n && xs[n-1]>X0+XW){ xs[n-1]=X0+XW;
+    for(i=n-2;i>=0;i--) if(xs[i]>xs[i+1]-G) xs[i]=xs[i+1]-G }
+  return xs.map(Math.round);
+}
+function stopRun(){
+  if(J.raf){ cancelAnimationFrame(J.raf); J.raf=0 }
+  var b=$("runBtn"); if(b) b.disabled=false;
+}
 function buildJourney(){
   var sec=$("journey"), s=sorted();
+  stopRun();
   if(s.length<1){ sec.hidden=true; return }
-  sec.hidden=false; geo();
+  sec.hidden=false;
+  J.n=Math.min(s.length,6); geo(J.n);
   $("jsvg").setAttribute("viewBox","0 0 "+VBW+" 215");
   var span=Math.max(5,daysTo(s[s.length-1].date));
-  J.stops=[]; J.drop=[]; J.n=Math.min(s.length,6);
-  var i,h="",sl="";
+  J.stops=[]; J.drop=[];
+  var i,h="",sl="", xs=stopX(s,span,J.n);
   for(i=0;i<VBW-10;i+=22) sl+='<rect x="'+i+'" y="'+(RAIL+4)+'" width="9" height="9" rx="2" fill="#3A302A"/>';
   h+='<g>'+sl+'</g>'+
      '<rect x="0" y="'+RAIL+'" width="'+VBW+'" height="3.5" fill="#6B5B50"/>'+
      '<rect x="0" y="'+(RAIL+13)+'" width="'+VBW+'" height="3.5" fill="#4A3E36"/>';
   for(i=0;i<J.n;i++){
-    var q=s[i], f=Math.max(0,Math.min(1,daysTo(q.date)/span)), x=Math.round(X0+f*XW);
-    J.stops.push({x:x,f:f,p:q});
+    var q=s[i], x=xs[i];
+    /* the loco position that leaves this carriage centred on its own post */
+    J.stops.push({x:x,tx:x+CW/2-carOff(i),p:q});
     h+='<g><rect x="'+(x-1.5)+'" y="118" width="3" height="'+(RAIL-118)+'" fill="#6B5B50"/>'+
        '<circle class="lamp" id="lamp'+i+'" cx="'+x+'" cy="114" r="7" fill="#3A302A" '+
          'stroke="'+NET[q.net].c+'" stroke-width="2.5"/>'+
@@ -691,12 +739,17 @@ function buildJourney(){
     carriage(0,NET[s[i].net].c,s[i].name)+'</g>';
   h+='<g id="cars">'+cg+'</g><g id="loco">'+loco()+'</g>';
   $("jsvg").innerHTML=h;
-  $("jsub").textContent=J.n+(J.n===1?" carriage, ":" carriages, ")+span+" days of track";
-  place(0);
+  $("jsub").textContent=J.n+(J.n===1?" carriage, ":" carriages, ")+span+" days of track"+
+    (s.length>J.n?" (first "+J.n+" of "+s.length+" numbers)":"");
+  $("jcall").innerHTML=INTRO;
+  /* waiting at the start with the whole train in view */
+  J.start=8+CW-carOff(0);
+  place(J.start);
 }
-function carOff(i){ return -110-(J.n-1-i)*98 }
-function place(f){
-  var tx=X0+f*XW, i, g;
+/* carriage 0 is at the back and gets off first, so nothing has to reverse */
+function carOff(i){ return -LC-(J.n-1-i)*(CW+8) }
+function place(tx){
+  var i, g;
   g=document.getElementById("loco"); if(g) g.setAttribute("transform","translate("+tx+",0)");
   for(i=0;i<J.n;i++){
     var c=document.getElementById("car"+i); if(!c) continue;
@@ -712,14 +765,17 @@ function runMonth(){
   var i; for(i=0;i<J.n;i++){ J.drop[i]=null;
     var c=document.getElementById("car"+i); if(c) c.classList.remove("off");
     var l=document.getElementById("lamp"+i); if(l) l.classList.remove("hit") }
-  var segs=[],t=0,prev=0;
+  var segs=[],t=0,prev=J.start, D=Math.max(1,VBW);
   for(i=0;i<J.stops.length;i++){
-    var d=Math.max(.001,J.stops[i].f-prev), dur=reduce?1:(520+d*2500);
-    segs.push({m:1,a:prev,b:J.stops[i].f,s:t,d:dur}); t+=dur;
-    segs.push({m:0,a:J.stops[i].f,i:i,s:t,d:reduce?1:950}); t+=reduce?1:950;
-    prev=J.stops[i].f;
+    var to=Math.max(prev,J.stops[i].tx), dur=reduce?1:(520+(to-prev)/D*2500);
+    segs.push({m:1,a:prev,b:to,s:t,d:dur}); t+=dur;
+    segs.push({m:0,a:to,i:i,s:t,d:reduce?1:950}); t+=reduce?1:950;
+    prev=to;
   }
-  var total=t+(reduce?1:500), t0=performance.now(), done={};
+  /* the empty engine runs on out of the station */
+  var out=VBW+110, od=reduce?1:(400+(out-prev)/D*2000);
+  segs.push({m:1,a:prev,b:out,s:t,d:od}); t+=od; prev=out;
+  var total=t+(reduce?1:300), t0=performance.now(), done={};
   $("runBtn").disabled=true;
   function frame(now){
     var e=now-t0, k, seg=null;
@@ -729,7 +785,7 @@ function runMonth(){
         place(seg.a+(seg.b-seg.a)*u) }
       else {
         place(seg.a);
-        if(!done[seg.i]){ done[seg.i]=1; dropCar(seg.i) }
+        if(!done[seg.i]){ done[seg.i]=1; dropCar(seg.i,seg.a) }
       }
     } else place(prev);
     if(e<total){ J.raf=requestAnimationFrame(frame) }
@@ -741,13 +797,13 @@ function runMonth(){
   }
   J.raf=requestAnimationFrame(frame);
 }
-function dropCar(i){
+function dropCar(i,tx){
   var st=J.stops[i], c=document.getElementById("car"+i);
-  J.drop[i]=st.x+42;                      /* body spans x-84..x, so this centres it on the post */
+  J.drop[i]=tx+carOff(i);                 /* stays exactly where it stopped: centred on its post */
   if(c) c.classList.add("off");
   var l=document.getElementById("lamp"+i); if(l) l.classList.add("hit");
   var q=st.p;
-  $("jcall").innerHTML="<b>"+safe(q.name)+"</b> gets off at "+fmtD(st.date||q.date)+". "+
+  $("jcall").innerHTML="<b>"+safe(q.name)+"</b> gets off at "+fmtD(q.date)+". "+
     safe(NET[q.net].name)+", "+safe(q.pkg)+", <span class=\"amt\">"+rs(q.price)+
     "</span> gone until somebody tops it up.";
 }
@@ -877,7 +933,7 @@ function card(){
   x.fillText(people.length+" numbers · "+rs(m)+" every month",92,ny+192);
   /* footer */
   x.fillStyle="#7A685E"; x.font="600 23px monospace"; x.textAlign="center";
-  x.fillText("kitna-extra.netlify.app/load",S/2,S-52); x.textAlign="left";
+  x.fillText("load-express.netlify.app",S/2,S-52); x.textAlign="left";
   return cv;
 }
 function share(){
@@ -909,7 +965,7 @@ function clock(){
 /* ---------------- boot ---------------- */
 function fitHero(){
   var host=$("hero"), avail=host.parentNode.clientWidth||340;
-  var n = avail>=620?20:avail>=500?17:avail>=400?15:13;
+  var n = avail>=620?20:avail>=500?17:avail>=400?15:14;
   var fw = Math.floor((avail+2)/n)-2; fw=Math.max(15,Math.min(34,fw));
   host.style.setProperty("--fw",fw+"px");
   host.style.setProperty("--fs",Math.round(fw*1.0)+"px");
@@ -917,9 +973,12 @@ function fitHero(){
   HERON=n; mkFlap(host,n);
 }
 function boot(){
+  INTRO=$("jcall").innerHTML;
   fitHero();
-  var rt; window.addEventListener("resize",function(){
-    clearTimeout(rt); rt=setTimeout(function(){ fitHero(); render(); buildJourney() },180) });
+  var rt, lastW=window.innerWidth; window.addEventListener("resize",function(){
+    clearTimeout(rt); rt=setTimeout(function(){
+      if(window.innerWidth===lastW) return;
+      lastW=window.innerWidth; fitHero(); render() },180) });
   fillNets(); fillPkgs(); defDate();
   $("pnet").addEventListener("change",fillPkgs);
   $("ppkg").addEventListener("change",syncPrice);
