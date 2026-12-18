@@ -142,7 +142,7 @@ test("Example family is shown but never saved", async function(){
   ok(b.le.list.length===0,"demo came back after reload");
 });
 [[2026,2,10,28],[2028,2,10,29],[2026,4,10,30],[2026,12,18,31],[2027,1,1,31]].forEach(function(c){
-  test("Track for "+c[0]+"-"+String(c[1]).padStart(2,"0")+" runs from the 1st to the "+c[3]+"th", async function(){
+  test("Track for "+c[0]+"-"+String(c[1]).padStart(2,"0")+" runs from the 1st to the "+c[3]+(c[3]===31?"st":"th"), async function(){
     var a=await open(day(c[0],c[1],c[2]),375,[person("A",iso(day(c[0],c[1],c[2]),3))]);
     var t=a.d.querySelectorAll("#jsvg .dt"); ok(t.length===c[3],"day marks "+t.length);
     ok(t[0].textContent.trim()==="1"&&t[t.length-1].textContent.trim()===String(c[3]),"first "+t[0].textContent+" last "+t[t.length-1].textContent);
@@ -204,10 +204,51 @@ test("Share link carries the board and comes back the same", async function(){
   ok(/Ammi\|jazz\|350\|2026-12-22/.test(got)&&/Abbu\|zong\|650\|2026-12-29/.test(got),"got "+got);
   ok(a.le.unpack("not-a-real-board")===null,"bad link accepted");
 });
-test("Share image is drawn for 1 to 5 people without errors", async function(){
+test("Share image is sharp: drawn at 2160 pixels for 1 to 5 people", async function(){
   var st=[]; for(var i=0;i<6;i++) st.push(person("P"+i,iso(D18,i+1)));
   var a=await open(D18,375,st);
-  var cv=a.w.eval("card()"); ok(cv&&cv.width===1080&&cv.height===1080,"canvas "+(cv&&cv.width));
+  var cv=a.w.eval("card()"); ok(cv&&cv.width===2160&&cv.height===2160,"canvas "+(cv&&cv.width));
+  /* the footer text sits in the bottom 10%, so real pixels must be drawn there at full size */
+  var px=cv.getContext("2d").getImageData(0,1980,2160,180).data, dark=0;
+  for(var j=0;j<px.length;j+=4) if(px[j]<180) dark++;
+  ok(dark>500,"footer not drawn at full size ("+dark+")");
+  noErr(a);
+});
+test("Copy share link says Copied next to the button", async function(){
+  var a=await open(D18,375,[person("Ammi","2026-12-22")]);
+  var got=null;
+  Object.defineProperty(a.w.navigator,"clipboard",{configurable:true,value:{writeText:function(t){ got=t; return Promise.resolve() }}});
+  a.d.getElementById("linkBtn").click(); await sleep(80);
+  ok(got&&/#b=/.test(got),"nothing copied");
+  ok(/Copied/.test(a.d.getElementById("linkBtn").textContent),"button says "+a.d.getElementById("linkBtn").textContent);
+  ok(/Link copied/.test(a.d.getElementById("shint").textContent),"no message by the buttons");
+  noErr(a);
+});
+test("When copying is refused, the link is shown to copy by hand", async function(){
+  var a=await open(D18,375,[person("Ammi","2026-12-22")]);
+  Object.defineProperty(a.w.navigator,"clipboard",{configurable:true,value:{writeText:function(){ return Promise.reject(new Error("no")) }}});
+  a.d.execCommand=function(){ return false };
+  a.d.getElementById("linkBtn").click(); await sleep(80);
+  var b=a.d.getElementById("banner");
+  ok(!b.hidden&&/#b=/.test(b.textContent),"link not shown");
+  ok(/copy it by hand/.test(a.d.getElementById("shint").textContent),"no message");
+  noErr(a);
+});
+test("Add to my calendar opens Google Calendar links, one per person, iPhone file kept", async function(){
+  var a=await open(D18,375,[person("Ammi","2026-12-22"),person("Abbu","2026-12-31","zong",650)]);
+  a.d.getElementById("icsBtn").click(); await sleep(50);
+  var box=a.d.getElementById("calBox"); ok(!box.hidden,"panel hidden");
+  var L=[].slice.call(box.querySelectorAll("a.gc")); ok(L.length===2,"links "+L.length);
+  var h0=L[0].href, h1=L[1].href;
+  ok(h0.indexOf("https://calendar.google.com/calendar/render?action=TEMPLATE")===0,"not google "+h0);
+  ok(/dates=20261222T090000\/20261222T093000/.test(h0),"22nd dates "+h0);
+  ok(/recur=RRULE%3AFREQ%3DMONTHLY(&|$)/.test(h0),"22nd repeat "+h0);
+  ok(/dates=20261231T090000/.test(h1)&&/BYMONTHDAY%3D28%2C29%2C30%2C31%3BBYSETPOS%3D-1/.test(h1),"31st repeat "+h1);
+  ok(/Ammi's%20package%20runs%20out/.test(h0),"title "+h0);
+  ok(L[0].target==="_blank","does not open a new tab");
+  ok(a.d.getElementById("icsDl"),"no calendar file option");
+  ok(/every month on the 22nd/.test(box.textContent)&&/on the 31st/.test(box.textContent),"labels "+box.textContent);
+  ok(L.every(function(x){ return x.getBoundingClientRect().right<=a.d.documentElement.clientWidth }),"links cut off");
   noErr(a);
 });
 test("Calendar file: one monthly reminder each, 29th to 31st fall back to month end", async function(){
