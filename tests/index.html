@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Load Express tests</title>
+<meta name="robots" content="noindex">
+<style>
+body{font:14px/1.45 ui-monospace,Menlo,monospace;margin:16px;background:#17120F;color:#F3E7CE}
+h1{font-size:18px;margin:0 0 8px} #sum{font-size:16px;font-weight:700;margin:8px 0 14px}
+.pass{color:#79C7A0} .fail{color:#FF7D8F} li{margin:3px 0} small{opacity:.7}
+iframe{border:1px solid #444;background:#fff;display:block;margin-top:16px}
+</style></head><body>
+<h1>Load Express test run</h1>
+<div id="sum">Running...</div>
+<ol id="out"></ol>
+<div id="stage"></div>
+<script>
+/* Each test loads the real index.html into a frame with the clock fixed to a
+   chosen day and the saved board set up first, then checks what the page does.
+   The visitor's own saved board on this site is put back when the run ends. */
+var KEY="loadexpress", saved=localStorage.getItem(KEY), SRC=null, results=[];
+function day(y,m,d){ return new Date(y,m-1,d,12,0,0).getTime() }
+function iso(t,off){ var d=new Date(t); d.setDate(d.getDate()+(off||0));
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0") }
+function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms) }) }
+function mock(t){
+  return '<script>(function(){var F='+t+',R=Date;'+
+  'class D extends R{constructor(){if(arguments.length===0)super(F);else super(...arguments)}static now(){return F}}'+
+  'window.Date=D;window.__errs=[];'+
+  'window.addEventListener("error",function(e){__errs.push(String(e.message||e))});'+
+  'window.addEventListener("unhandledrejection",function(e){__errs.push("rejection: "+String(e.reason))});'+
+  'var ce=console.error;console.error=function(){__errs.push([].join.call(arguments," "));ce.apply(console,arguments)};'+
+  '})()<\/script>';
+}
+async function open(t,width,store){
+  if(store===undefined) localStorage.removeItem(KEY);
+  else if(store!==null) localStorage.setItem(KEY,JSON.stringify(store));
+  var st=document.getElementById("stage"); st.innerHTML="";
+  var f=document.createElement("iframe"); f.style.width=width+"px"; f.style.height="900px";
+  st.appendChild(f);
+  var html=SRC.replace("<head>","<head>"+mock(t));
+  f.srcdoc=html;
+  for(var i=0;i<100;i++){ await sleep(50); try{ if(f.contentWindow.__le && f.contentDocument.readyState==="complete") break }catch(e){} }
+  await sleep(250);
+  var w=f.contentWindow;
+  return {f:f,w:w,d:f.contentDocument,le:w.__le};
+}
+function person(name,date,net,price){ return {name:name,net:net||"jazz",pkg:"Monthly Internet 5GB",code:"*117*30#",payer:"Me",price:price||350,date:date} }
+function stText(row){ var s=row.querySelector(".st"); return s.firstChild?String(s.firstChild.textContent).trim():"" }
+function rows(d){ return [].slice.call(d.querySelectorAll("#rows .row")) }
+function ok(c,msg){ if(!c) throw new Error(msg) }
+function noErr(a){ ok(!a.w.__errs.length,"page errors: "+a.w.__errs.join(" | ")) }
+function vx(el){ var m=/translate\(([-\d.]+),([-\d.]+)\)/.exec(el.getAttribute("transform")||""); return m?[+m[1],+m[2]]:[NaN,NaN] }
+function vbW(d){ return +d.getElementById("jsvg").getAttribute("viewBox").split(" ")[2] }
+
+var T=[];
+function test(name,fn){ T.push([name,fn]) }
+var D18=day(2026,12,18);
+
+test("Empty board shows the welcome, no train, no errors", async function(){
+  var a=await open(D18,375);
+  ok(a.le.list.length===0,"board not empty");
+  ok(/Nobody is on the board yet/.test(a.d.getElementById("rows").textContent),"no welcome text");
+  ok(a.d.getElementById("journey").hidden,"train shown on an empty board");
+  ok(a.d.getElementById("pcount").textContent==="0 NUMBERS","count is "+a.d.getElementById("pcount").textContent);
+  noErr(a);
+});
+test("Adding a person through the form saves them and counts down right", async function(){
+  var a=await open(D18,375);
+  a.d.getElementById("pname").value="Ammi"; a.d.getElementById("pdate").value=iso(D18,5);
+  a.d.getElementById("addBtn").click(); await sleep(100);
+  ok(a.le.list.length===1,"not added");
+  ok(stText(rows(a.d)[0])==="5 DAYS","status "+stText(rows(a.d)[0]));
+  var s=JSON.parse(localStorage.getItem(KEY)||"[]"); ok(s.length===1&&s[0].name==="Ammi","not saved: "+JSON.stringify(s));
+  ok(s[0].date==="2026-12-23","saved date "+s[0].date);
+  noErr(a);
+});
+test("A name is required, and the form says so", async function(){
+  var a=await open(D18,375);
+  a.d.getElementById("pname").value="  "; a.d.getElementById("addBtn").click(); await sleep(50);
+  ok(a.le.list.length===0,"added without a name");
+  ok(/name/i.test(a.d.getElementById("hint").textContent),"no hint");
+});
+test("Saved board comes back after a reload, same dates", async function(){
+  var a=await open(D18,375,[{name:"Abbu",net:"zong",pkg:"Monthly Hybrid 6GB",code:"*3030#",payer:"Abbu",price:650,date:"2026-12-29"}]);
+  ok(a.le.list.length===1,"not loaded");
+  var r=rows(a.d)[0]; ok(/29 DEC/.test(r.textContent),"date shows "+r.querySelector(".dt").textContent);
+  ok(stText(r)==="11 DAYS","status "+stText(r));
+});
+test("Countdown moves on by itself the next day", async function(){
+  var a=await open(day(2026,12,19),375,[person("Abbu","2026-12-29")]);
+  ok(stText(rows(a.d)[0])==="10 DAYS","status "+stText(rows(a.d)[0]));
+});
+test("Statuses: ran out, today, tomorrow, 3 days, 10 days, in the order they run out", async function(){
+  var a=await open(D18,375,[person("E",iso(D18,10)),person("A",iso(D18,-2)),person("C",iso(D18,1)),person("B",iso(D18,0)),person("D",iso(D18,3))]);
+  var got=rows(a.d).map(stText).join(",");
+  ok(got==="RAN OUT,TODAY,TOMORROW,3 DAYS,10 DAYS","got "+got);
+  var names=rows(a.d).map(function(r){ return r.querySelector(".nm").textContent }).join("");
+  ok(names==="ABCDE","order "+names);
+  ok(/ran out 2 days ago/.test(a.d.getElementById("heroline").textContent),"hero line "+a.d.getElementById("heroline").textContent);
+});
+test("Across the new year: 1 Jan is tomorrow on 31 Dec", async function(){
+  var a=await open(day(2026,12,31),375,[person("A","2027-01-01"),person("B","2027-01-31")]);
+  var got=rows(a.d).map(stText).join(",");
+  ok(got==="TOMORROW,31 DAYS","got "+got);
+});
+test("Renewed today moves a run out package 30 days on", async function(){
+  var a=await open(D18,375,[person("A",iso(D18,-2))]);
+  var b=a.d.querySelector(".rnw"); ok(b,"no Renewed button");
+  b.click(); await sleep(80);
+  ok(stText(rows(a.d)[0])==="30 DAYS","status "+stText(rows(a.d)[0]));
+  var s=JSON.parse(localStorage.getItem(KEY)); ok(s[0].date==="2027-1-17","saved "+s[0].date);
+  ok(!a.d.querySelector(".rnw"),"button still there");
+});
+test("No Renewed button while a package is still running", async function(){
+  var a=await open(D18,375,[person("A",iso(D18,1))]);
+  ok(!a.d.querySelector(".rnw"),"button shown too early");
+});
+test("Removing a person takes them off and saves it", async function(){
+  var a=await open(D18,375,[person("A",iso(D18,2)),person("B",iso(D18,4))]);
+  rows(a.d)[0].querySelector(".x").click(); await sleep(80);
+  ok(a.le.list.length===1&&a.le.list[0].name==="B","left "+a.le.list.map(function(q){return q.name}));
+  ok(JSON.parse(localStorage.getItem(KEY)).length===1,"not saved");
+});
+test("Board takes 12 numbers and says no to a 13th", async function(){
+  var st=[]; for(var i=0;i<11;i++) st.push(person("P"+i,iso(D18,i+1)));
+  var a=await open(D18,375,st);
+  a.d.getElementById("pname").value="Twelve"; a.d.getElementById("pdate").value=iso(D18,20); a.d.getElementById("addBtn").click(); await sleep(80);
+  ok(a.le.list.length===12,"12th not added");
+  a.d.getElementById("pname").value="Thirteen"; a.d.getElementById("pdate").value=iso(D18,21); a.d.getElementById("addBtn").click(); await sleep(80);
+  ok(a.le.list.length===12,"13th added");
+  ok(/Twelve/.test(a.d.getElementById("hint").textContent),"no hint");
+  ok(/first 6 of 12/.test(a.d.getElementById("jsub").textContent),"jsub "+a.d.getElementById("jsub").textContent);
+  ok(a.d.querySelectorAll("#cars > g").length===6,"carriages "+a.d.querySelectorAll("#cars > g").length);
+  ok(a.d.documentElement.scrollWidth<=a.w.innerWidth+1,"page wider than the phone: "+a.d.documentElement.scrollWidth);
+  noErr(a);
+});
+test("Example family is shown but never saved", async function(){
+  var a=await open(D18,375);
+  a.d.getElementById("goDemo").click(); await sleep(150);
+  ok(a.le.list.length===4,"demo has "+a.le.list.length);
+  ok(!localStorage.getItem(KEY)||localStorage.getItem(KEY)==="[]","demo saved: "+localStorage.getItem(KEY));
+  var b=await open(D18,375,null);
+  ok(b.le.list.length===0,"demo came back after reload");
+});
+[[2026,2,10,28],[2028,2,10,29],[2026,4,10,30],[2026,12,18,31],[2027,1,1,31]].forEach(function(c){
+  test("Track for "+c[0]+"-"+String(c[1]).padStart(2,"0")+" runs from the 1st to the "+c[3]+"th", async function(){
+    var a=await open(day(c[0],c[1],c[2]),375,[person("A",iso(day(c[0],c[1],c[2]),3))]);
+    var t=a.d.querySelectorAll("#jsvg .dt"); ok(t.length===c[3],"day marks "+t.length);
+    ok(t[0].textContent.trim()==="1"&&t[t.length-1].textContent.trim()===String(c[3]),"first "+t[0].textContent+" last "+t[t.length-1].textContent);
+    var now=a.d.querySelector("#jsvg .dt.now"); ok(now&&now.textContent.trim()===String(c[2]),"today mark "+(now&&now.textContent));
+    noErr(a);
+  });
+});
+test("A 31st date gets off on the 28th in February", async function(){
+  var a=await open(day(2026,2,10),375,[person("A","2026-01-31"),person("B","2026-02-20")]);
+  var J=a.le.J, s0=J.stops.filter(function(x){return x.p.name==="A"})[0];
+  ok(Math.abs(s0.s-(J.S0+27*J.gap))<.5,"A at "+((s0.s-J.S0)/J.gap+1).toFixed(2));
+});
+test("Each carriage gets off on its own day of the month", async function(){
+  var a=await open(D18,375,[person("Bilal","2026-12-19"),person("Me","2027-01-06"),person("Ammi","2026-12-22")]);
+  var J=a.le.J, got=J.stops.map(function(x){ return x.p.name+":"+Math.round((x.s-J.S0)/J.gap+1) }).join(",");
+  ok(got==="Me:6,Bilal:19,Ammi:22","got "+got);
+});
+[375,1280].forEach(function(w){
+  test("At rest ("+w+"px): carriages wait at their stops, engine out of view", async function(){
+    var a=await open(D18,w,[person("A",iso(D18,1)),person("B",iso(D18,4)),person("C",iso(D18,11)),person("D","2027-01-06")]);
+    var W=vbW(a.d), lx=vx(a.d.getElementById("loco"))[0];
+    ok(lx<-a.le.J.Ll/2||lx>W+a.le.J.Ll/2,"engine on screen at x="+lx);
+    for(var i=0;i<a.le.J.n;i++){ var c=vx(a.d.getElementById("car"+i)); ok(c[0]>0&&c[0]<W,"carriage "+i+" off screen at "+c[0]) }
+    noErr(a);
+  });
+  test("Run the month ("+w+"px): train comes in, drops every carriage, leaves", async function(){
+    var a=await open(D18,w,[person("A",iso(D18,1)),person("B",iso(D18,4)),person("C",iso(D18,11)),person("D","2027-01-06")]);
+    var W=vbW(a.d), L=a.le.J.Ll;
+    a.d.getElementById("runBtn").click(); await sleep(60);
+    var lx=vx(a.d.getElementById("loco"))[0]; ok(lx<0,"engine already on screen at start, x="+lx);
+    var seen=false;
+    for(var i=0;i<400;i++){ await sleep(100);
+      var x=vx(a.d.getElementById("loco"))[0]; if(x>L&&x<W-L) seen=true;
+      if(!a.d.getElementById("runBtn").disabled) break }
+    ok(seen,"engine never came on screen");
+    ok(!a.d.getElementById("runBtn").disabled,"run never finished");
+    ok(a.d.querySelectorAll("#cars > g.off").length===a.le.J.n,"not every carriage dropped");
+    lx=vx(a.d.getElementById("loco"))[0]; ok(lx<-L/2,"engine still on screen at the end, x="+lx);
+    ok(/comes round again next month/.test(a.d.getElementById("jcall").textContent),"end line "+a.d.getElementById("jcall").textContent);
+    noErr(a);
+  });
+  test("Nothing cut off or wider than the screen ("+w+"px, 12 numbers)", async function(){
+    var st=[]; for(var i=0;i<12;i++) st.push(person("Person"+i,iso(D18,i*2-3),["jazz","zong","ufone"][i%3]));
+    var a=await open(D18,w,st);
+    ok(a.d.documentElement.scrollWidth<=a.w.innerWidth+1,"page is "+a.d.documentElement.scrollWidth+"px wide");
+    var W=vbW(a.d), bad=[];
+    [].forEach.call(a.d.querySelectorAll("#jsvg text"),function(t){
+      if(t.closest("#cars")||t.closest("#loco")) return;
+      var b=t.getBBox(); if(b.x<-.5||b.x+b.width>W+.5) bad.push(t.textContent+"@"+Math.round(b.x)) });
+    ok(!bad.length,"cut off: "+bad.join(", "));
+    noErr(a);
+  });
+});
+test("Share link carries the board and comes back the same", async function(){
+  var a=await open(D18,375,[person("Ammi","2026-12-22","jazz",350),person("Abbu","2026-12-29","zong",650)]);
+  var back=a.le.unpack(a.le.pack());
+  ok(back&&back.length===2,"unpacked "+(back&&back.length));
+  var got=back.map(function(q){ return q.name+"|"+q.net+"|"+q.price+"|"+q.date.getFullYear()+"-"+(q.date.getMonth()+1)+"-"+q.date.getDate() }).join(",");
+  ok(/Ammi\|jazz\|350\|2026-12-22/.test(got)&&/Abbu\|zong\|650\|2026-12-29/.test(got),"got "+got);
+  ok(a.le.unpack("not-a-real-board")===null,"bad link accepted");
+});
+test("Share image is drawn for 1 to 5 people without errors", async function(){
+  var st=[]; for(var i=0;i<6;i++) st.push(person("P"+i,iso(D18,i+1)));
+  var a=await open(D18,375,st);
+  var cv=a.w.eval("card()"); ok(cv&&cv.width===1080&&cv.height===1080,"canvas "+(cv&&cv.width));
+  noErr(a);
+});
+test("Calendar file: one monthly reminder each, 29th to 31st fall back to month end", async function(){
+  var a=await open(D18,375,[person("A","2026-12-22"),person("B","2026-12-31")]);
+  var t=a.le.ics();
+  ok((t.match(/BEGIN:VEVENT/g)||[]).length===2,"events");
+  ok(/DTSTART:20261222T090000/.test(t)&&/RRULE:FREQ=MONTHLY\r\n/.test(t),"22nd rule");
+  ok(/RRULE:FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1/.test(t),"31st rule");
+});
+test("Money adds up: month, year and tax", async function(){
+  var a=await open(D18,375,[person("A",iso(D18,2),"jazz",350),person("B",iso(D18,5),"zong",650)]);
+  var g=a.d.getElementById("mgrid").textContent;
+  ok(/Rs 1,000/.test(g)&&/Rs 12,000/.test(g),"grid "+g);
+  ok(a.d.getElementById("ptot").textContent==="RS 1,000 / MONTH","total "+a.d.getElementById("ptot").textContent);
+});
+
+(async function(){
+  var r=await fetch("../index.html",{cache:"no-store"}); SRC=await r.text();
+  var out=document.getElementById("out"), pass=0;
+  for(var i=0;i<T.length;i++){
+    var li=document.createElement("li"), msg="";
+    try{ await T[i][1](); li.className="pass"; li.textContent="PASS  "+T[i][0]; pass++ }
+    catch(e){ li.className="fail"; li.innerHTML="FAIL  "+T[i][0]+" <small>("+String(e.message).replace(/</g,"&lt;")+")</small>" }
+    out.appendChild(li);
+    document.getElementById("sum").textContent="Running... "+(i+1)+" of "+T.length;
+  }
+  if(saved===null) localStorage.removeItem(KEY); else localStorage.setItem(KEY,saved);
+  document.getElementById("stage").innerHTML="";
+  var s=document.getElementById("sum"); s.textContent="RESULT: "+pass+" of "+T.length+" passed";
+  s.className=pass===T.length?"pass":"fail";
+})();
+</script></body></html>
