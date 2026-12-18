@@ -61,6 +61,11 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
 .sf .t:after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:rgba(0,0,0,.75)}
 .sf .t{background:linear-gradient(180deg,#2A221C,#1C1612)}
 .sf .b{background:linear-gradient(180deg,#191410,#241D17)}
+.sf.blank .h{background:#15110E;box-shadow:inset 0 0 0 1px rgba(0,0,0,.4)}
+.sf.blank .t{background:linear-gradient(180deg,#1A1511,#141008)}
+.sf.blank .b{background:linear-gradient(180deg,#120F0C,#171209)}
+.sf{transition:opacity .25s ease}
+.sf.blank{opacity:.5}
 .sf .fold{position:absolute;left:0;width:100%;height:50%;overflow:hidden;
   display:flex;justify-content:center;color:var(--flapink);z-index:3;backface-visibility:hidden}
 .sf .fold span{display:block;height:var(--fh);line-height:var(--fh)}
@@ -285,7 +290,7 @@ function mkFlap(host,n){
   for(i=0;i<n;i++){
     el=document.createElement("div"); el.className="sf";
     el.innerHTML='<div class="h t"><span> </span></div><div class="h b"><span> </span></div>';
-    el._c=" "; host.appendChild(el);
+    el._c=" "; el.classList.add("blank"); host.appendChild(el);
   }
 }
 function setFlap(host,txt,stagger){
@@ -299,6 +304,7 @@ function setFlap(host,txt,stagger){
 }
 function flip(el,to){
   var from=el._c; el._c=to;
+  if(to===" ") el.classList.add("blank"); else el.classList.remove("blank");
   var t=el.querySelector(".t span"), b=el.querySelector(".b span");
   var ft=document.createElement("div"); ft.className="fold ft";
   ft.innerHTML='<span>'+esc(from)+'</span>';
