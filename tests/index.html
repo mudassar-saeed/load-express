@@ -265,6 +265,74 @@ test("Money adds up: month, year and tax", async function(){
   ok(a.d.getElementById("ptot").textContent==="RS 1,000 / MONTH","total "+a.d.getElementById("ptot").textContent);
 });
 
+test("Edit fills the form with that person's details", async function(){
+  var st=[person("Ammi",iso(D18,4)),{name:"Abbu",net:"zong",pkg:"Own deal",code:"*999#",payer:"Abbu",price:777,date:iso(D18,9)}];
+  var a=await open(D18,375,st), d=a.d;
+  var r=rows(d); ok(r.length===2,"rows "+r.length);
+  var eb=r[1].querySelector(".ed"); ok(eb&&/EDIT/.test(eb.textContent),"no Edit button");
+  ok(eb.getBoundingClientRect().right<=d.documentElement.clientWidth,"Edit button cut off");
+  eb.click(); await sleep(80);
+  ok(d.getElementById("pname").value==="Abbu","name "+d.getElementById("pname").value);
+  ok(d.getElementById("pnet").value==="zong","net "+d.getElementById("pnet").value);
+  ok(d.getElementById("ppkg").value==="-1","pkg "+d.getElementById("ppkg").value);
+  ok(d.getElementById("pprice").value==="777","price "+d.getElementById("pprice").value);
+  ok(d.getElementById("pdate").value===iso(D18,9),"date "+d.getElementById("pdate").value);
+  ok(d.getElementById("ppayer").value==="Abbu","payer "+d.getElementById("ppayer").value);
+  ok(d.getElementById("addBtn").textContent==="Save changes","button "+d.getElementById("addBtn").textContent);
+  ok(!d.getElementById("cancelEdit").hidden&&d.getElementById("demoBtn").hidden,"cancel and example buttons");
+  ok(/Abbu's details/.test(d.getElementById("addHead").textContent),"heading "+d.getElementById("addHead").textContent);
+  ok(rows(d)[1].classList.contains("editing"),"row not marked");
+  noErr(a);
+});
+test("Saving an edit changes the person in place and everything follows", async function(){
+  var a=await open(D18,375,[person("Ammi",iso(D18,4)),person("Abbu",iso(D18,9),"zong",650)]), d=a.d;
+  rows(d)[0].querySelector(".ed").click(); await sleep(80);
+  d.getElementById("pname").value="Nani";
+  d.getElementById("pnet").value="ufone"; d.getElementById("pnet").dispatchEvent(new Event("change"));
+  var pk=d.getElementById("ppkg"); pk.value=pk.options[0].value; pk.dispatchEvent(new Event("change"));
+  d.getElementById("pdate").value=iso(D18,15); d.getElementById("pprice").value="500"; d.getElementById("ppayer").value="Mamu";
+  d.getElementById("addBtn").click(); await sleep(120);
+  var L=a.le.list; ok(L.length===2,"count "+L.length);
+  var n=L.filter(function(q){return q.name==="Nani"})[0]; ok(n,"no Nani"); ok(!L.some(function(q){return q.name==="Ammi"}),"Ammi still there");
+  ok(n.net==="ufone"&&n.price===500&&n.payer==="Mamu"&&n.code&&n.pkg!=="Monthly Internet 5GB","fields "+JSON.stringify(n));
+  var r=rows(d); ok(/Abbu/.test(r[0].textContent)&&/Nani/.test(r[1].textContent),"order not resorted");
+  var sv=JSON.parse(localStorage.getItem(KEY)); ok(sv.length===2&&sv.some(function(q){return q.name==="Nani"&&q.net==="ufone"&&q.price===500}),"not saved "+JSON.stringify(sv));
+  ok(d.getElementById("addBtn").textContent==="Put on the board"&&d.getElementById("cancelEdit").hidden,"form not reset");
+  ok(d.getElementById("pname").value==="","name left in form");
+  ok(/Nani/.test(d.getElementById("jsvg").textContent)&&!/Ammi/.test(d.getElementById("jsvg").textContent),"train not updated");
+  ok(/Rs 1,150/.test(d.getElementById("mgrid").textContent),"money "+d.getElementById("mgrid").textContent);
+  d.getElementById("icsBtn").click(); await sleep(50);
+  var g=[].slice.call(d.querySelectorAll("#calBox a.gc")).map(function(x){return x.href}).join(" ");
+  ok(/Nani/.test(g)&&/dates=20270102T/.test(g)&&!/Ammi/.test(g),"calendar "+g);
+  var b=await open(D18,375,null); ok(b.le.list.some(function(q){return q.name==="Nani"}),"lost after reload");
+  noErr(a);
+});
+test("Cancel leaves the person as they were, and a custom package survives an edit", async function(){
+  var a=await open(D18,375,[{name:"Abbu",net:"zong",pkg:"Own deal",code:"*999#",payer:"Abbu",price:777,date:iso(D18,9)}]), d=a.d;
+  rows(d)[0].querySelector(".ed").click(); await sleep(80);
+  d.getElementById("pname").value="Changed"; d.getElementById("cancelEdit").click(); await sleep(80);
+  ok(a.le.list[0].name==="Abbu","cancel changed the name");
+  ok(d.getElementById("addBtn").textContent==="Put on the board"&&!d.getElementById("demoBtn").hidden,"form not reset");
+  ok(d.getElementById("addHead").textContent==="Add someone in the house","heading");
+  rows(d)[0].querySelector(".ed").click(); await sleep(80);
+  d.getElementById("pdate").value=iso(D18,12); d.getElementById("addBtn").click(); await sleep(80);
+  var q=a.le.list[0]; ok(q.pkg==="Own deal"&&q.code==="*999#"&&q.price===777,"custom package lost "+JSON.stringify(q));
+  noErr(a);
+});
+test("Edit works on a full board of 12 and removing the one being edited resets the form", async function(){
+  var st=[]; for(var i=0;i<12;i++) st.push(person("P"+i,iso(D18,i+1)));
+  var a=await open(D18,1280,st), d=a.d;
+  rows(d)[3].querySelector(".ed").click(); await sleep(80);
+  d.getElementById("pname").value="Renamed"; d.getElementById("addBtn").click(); await sleep(80);
+  ok(a.le.list.length===12&&a.le.list.some(function(q){return q.name==="Renamed"}),"edit refused on a full board");
+  ok(!/Twelve numbers/.test(d.getElementById("hint").textContent),"cap message shown");
+  rows(d)[0].querySelector(".ed").click(); await sleep(80);
+  rows(d)[0].querySelector(".x").click(); await sleep(80);
+  ok(a.le.list.length===11&&!a.le.editing,"still editing a removed person");
+  ok(d.getElementById("addBtn").textContent==="Put on the board","form not reset after remove");
+  noErr(a);
+});
+
 test("Platform 92 hint fits on one line beside the name (375px and 1280px)", async function(){
   for(var w of [375,1280]){
     var a=await open(D18,w,[]);
