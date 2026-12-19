@@ -265,6 +265,17 @@ test("Money adds up: month, year and tax", async function(){
   ok(a.d.getElementById("ptot").textContent==="RS 1,000 / MONTH","total "+a.d.getElementById("ptot").textContent);
 });
 
+test("Platform 92 hint fits on one line beside the name (375px and 1280px)", async function(){
+  for(var w of [375,1280]){
+    var a=await open(D18,w,[]);
+    var no=a.d.querySelector(".tick .bar .no"), sm=no.querySelector("small"), bar=no.parentNode;
+    ok(sm&&sm.textContent==="for every +92 number","hint text at "+w);
+    var nb=no.getBoundingClientRect(), bb=bar.getBoundingClientRect(), hb=bar.querySelector("h1").getBoundingClientRect();
+    ok(nb.right<=bb.right+0.5&&nb.left>=hb.right,"hint sits beside the name at "+w+": "+Math.round(nb.left)+" vs "+Math.round(hb.right));
+    ok(sm.getBoundingClientRect().height<20,"hint is one line at "+w);
+  }
+});
+
 (async function(){
   var r=await fetch("../index.html",{cache:"no-store"}); SRC=await r.text();
   var out=document.getElementById("out"), pass=0;
