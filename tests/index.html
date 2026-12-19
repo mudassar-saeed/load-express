@@ -335,6 +335,17 @@ test("Edit works on a full board of 12 and removing the one being edited resets 
   noErr(a);
 });
 
+test("Tapping the example family right after the page loads shows the right name", async function(){
+  var a=await open(D18,375), hero=a.d.getElementById("hero");
+  function heroText(){ return [].map.call(hero.children,function(el){ return el._c||" " }).join("").trim() }
+  /* start the board's "NOBODY YET" flip again, then tap the example before it finishes */
+  a.w.mkFlap(hero,a.w.HERON); a.le.render();
+  a.d.getElementById("goDemo").click();
+  await sleep(1200);
+  var want=a.le.list.slice().sort(function(x,y){ return x.date<y.date?-1:x.date>y.date?1:0 })[0].name.toUpperCase();
+  ok(heroText()===want,"big name reads \""+heroText()+"\", wanted \""+want+"\"");
+  noErr(a);
+});
 test("Platform 92 hint fits on one line beside the name (375px and 1280px)", async function(){
   for(var w of [375,1280]){
     var a=await open(D18,w,[]);

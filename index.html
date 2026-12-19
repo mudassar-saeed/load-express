@@ -390,8 +390,10 @@ function setFlap(host,txt,stagger){
   var kids=host.children, i, target=(txt||"").toUpperCase();
   for(i=0;i<kids.length;i++){
     (function(el,ch,idx){
+      /* a newer call wins: drop any flip still waiting from an earlier one */
+      clearTimeout(el._t); el._t=0;
       if(el._c===ch) return;
-      setTimeout(function(){ flip(el,ch) }, idx*(stagger||34));
+      el._t=setTimeout(function(){ el._t=0; flip(el,ch) }, idx*(stagger||34));
     })(kids[i], target.charAt(i)||" ", i);
   }
 }
