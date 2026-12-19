@@ -335,6 +335,16 @@ test("Edit works on a full board of 12 and removing the one being edited resets 
   noErr(a);
 });
 
+test("The tab icon and phone home screen icon load", async function(){
+  var a=await open(D18,375), links=[].slice.call(a.d.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]'));
+  ok(links.length===3,"found "+links.length+" icon links, wanted 3");
+  for(var i=0;i<links.length;i++){
+    var r=await fetch(links[i].href,{cache:"no-store"}), ty=r.headers.get("content-type")||"";
+    ok(r.ok&&/image/.test(ty), links[i].getAttribute("href")+" gave "+r.status+" "+ty);
+  }
+  var ico=await fetch(new URL("../favicon.ico",location.href).href,{cache:"no-store"});
+  ok(ico.ok,"favicon.ico gave "+ico.status);
+});
 test("Tapping the example family right after the page loads shows the right name", async function(){
   var a=await open(D18,375), hero=a.d.getElementById("hero");
   function heroText(){ return [].map.call(hero.children,function(el){ return el._c||" " }).join("").trim() }
