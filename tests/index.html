@@ -47,6 +47,7 @@ function person(name,date,net,price){ return {name:name,net:net||"jazz",pkg:"Mon
 function stText(row){ var s=row.querySelector(".st"); return s.firstChild?String(s.firstChild.textContent).trim():"" }
 function rows(d){ return [].slice.call(d.querySelectorAll("#rows .row")) }
 function ok(c,msg){ if(!c) throw new Error(msg) }
+function shown(el){ return !!el && el.ownerDocument.defaultView.getComputedStyle(el).display!=="none" }
 function noErr(a){ ok(!a.w.__errs.length,"page errors: "+a.w.__errs.join(" | ")) }
 function vx(el){ var m=/translate\(([-\d.]+),([-\d.]+)\)/.exec(el.getAttribute("transform")||""); return m?[+m[1],+m[2]]:[NaN,NaN] }
 function vbW(d){ return +d.getElementById("jsvg").getAttribute("viewBox").split(" ")[2] }
@@ -269,6 +270,7 @@ test("Edit fills the form with that person's details", async function(){
   var st=[person("Ammi",iso(D18,4)),{name:"Abbu",net:"zong",pkg:"Own deal",code:"*999#",payer:"Abbu",price:777,date:iso(D18,9)}];
   var a=await open(D18,375,st), d=a.d;
   var r=rows(d); ok(r.length===2,"rows "+r.length);
+  ok(!shown(d.getElementById("cancelEdit")),"Cancel shows before editing");
   var eb=r[1].querySelector(".ed"); ok(eb&&/EDIT/.test(eb.textContent),"no Edit button");
   ok(eb.getBoundingClientRect().right<=d.documentElement.clientWidth,"Edit button cut off");
   eb.click(); await sleep(80);
@@ -279,7 +281,7 @@ test("Edit fills the form with that person's details", async function(){
   ok(d.getElementById("pdate").value===iso(D18,9),"date "+d.getElementById("pdate").value);
   ok(d.getElementById("ppayer").value==="Abbu","payer "+d.getElementById("ppayer").value);
   ok(d.getElementById("addBtn").textContent==="Save changes","button "+d.getElementById("addBtn").textContent);
-  ok(!d.getElementById("cancelEdit").hidden&&d.getElementById("demoBtn").hidden,"cancel and example buttons");
+  ok(shown(d.getElementById("cancelEdit"))&&!shown(d.getElementById("demoBtn")),"cancel and example buttons");
   ok(/Abbu's details/.test(d.getElementById("addHead").textContent),"heading "+d.getElementById("addHead").textContent);
   ok(rows(d)[1].classList.contains("editing"),"row not marked");
   noErr(a);
@@ -297,7 +299,7 @@ test("Saving an edit changes the person in place and everything follows", async 
   ok(n.net==="ufone"&&n.price===500&&n.payer==="Mamu"&&n.code&&n.pkg!=="Monthly Internet 5GB","fields "+JSON.stringify(n));
   var r=rows(d); ok(/Abbu/.test(r[0].textContent)&&/Nani/.test(r[1].textContent),"order not resorted");
   var sv=JSON.parse(localStorage.getItem(KEY)); ok(sv.length===2&&sv.some(function(q){return q.name==="Nani"&&q.net==="ufone"&&q.price===500}),"not saved "+JSON.stringify(sv));
-  ok(d.getElementById("addBtn").textContent==="Put on the board"&&d.getElementById("cancelEdit").hidden,"form not reset");
+  ok(d.getElementById("addBtn").textContent==="Put on the board"&&!shown(d.getElementById("cancelEdit")),"form not reset");
   ok(d.getElementById("pname").value==="","name left in form");
   ok(/Nani/.test(d.getElementById("jsvg").textContent)&&!/Ammi/.test(d.getElementById("jsvg").textContent),"train not updated");
   ok(/Rs 1,150/.test(d.getElementById("mgrid").textContent),"money "+d.getElementById("mgrid").textContent);
@@ -312,7 +314,7 @@ test("Cancel leaves the person as they were, and a custom package survives an ed
   rows(d)[0].querySelector(".ed").click(); await sleep(80);
   d.getElementById("pname").value="Changed"; d.getElementById("cancelEdit").click(); await sleep(80);
   ok(a.le.list[0].name==="Abbu","cancel changed the name");
-  ok(d.getElementById("addBtn").textContent==="Put on the board"&&!d.getElementById("demoBtn").hidden,"form not reset");
+  ok(d.getElementById("addBtn").textContent==="Put on the board"&&shown(d.getElementById("demoBtn"))&&!shown(d.getElementById("cancelEdit")),"form not reset");
   ok(d.getElementById("addHead").textContent==="Add someone in the house","heading");
   rows(d)[0].querySelector(".ed").click(); await sleep(80);
   d.getElementById("pdate").value=iso(D18,12); d.getElementById("addBtn").click(); await sleep(80);
