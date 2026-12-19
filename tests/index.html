@@ -336,10 +336,11 @@ test("Edit works on a full board of 12 and removing the one being edited resets 
 });
 
 test("The tab icon and phone home screen icon load", async function(){
+  /* the app page lives at the site root, so its icon paths are read from there */
   var a=await open(D18,375), links=[].slice.call(a.d.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]'));
   ok(links.length===3,"found "+links.length+" icon links, wanted 3");
   for(var i=0;i<links.length;i++){
-    var r=await fetch(links[i].href,{cache:"no-store"}), ty=r.headers.get("content-type")||"";
+    var r=await fetch(new URL(links[i].getAttribute("href"),new URL("../",location.href)).href,{cache:"no-store"}), ty=r.headers.get("content-type")||"";
     ok(r.ok&&/image/.test(ty), links[i].getAttribute("href")+" gave "+r.status+" "+ty);
   }
   var ico=await fetch(new URL("../favicon.ico",location.href).href,{cache:"no-store"});
