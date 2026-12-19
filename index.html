@@ -112,6 +112,11 @@ h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
   font:600 11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;
   color:#79C7A0;background:rgba(121,199,160,.1);border:1px solid rgba(121,199,160,.45)}
 .rnw:hover{background:rgba(121,199,160,.2)}
+.row .ed{margin:6px 0 0 6px;padding:4px 8px;border-radius:6px;cursor:pointer;vertical-align:middle;
+  font:600 11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.07em;
+  color:rgba(243,231,206,.75);background:transparent;border:1px solid rgba(243,231,206,.28)}
+.row .ed:hover{background:rgba(243,231,206,.08)}
+.row.editing{outline:2px solid var(--gold);outline-offset:1px}
 .row{position:relative}
 .rows{display:flex;flex-direction:column;gap:7px}
 .row{display:grid;grid-template-columns:1.25fr .7fr .6fr;gap:8px;align-items:center;
@@ -201,6 +206,7 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
 .btn.ghost{background:transparent;color:var(--wine);border:1.5px solid rgba(123,30,43,.35);box-shadow:none}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
 .banner[hidden]{display:none}
+.btn[hidden]{display:none}
 .banner{margin:20px 0 -6px;background:rgba(201,162,39,.16);border:1px solid rgba(201,162,39,.5);
   border-radius:12px;padding:14px 16px;display:flex;gap:12px;align-items:center;
   justify-content:space-between;flex-wrap:wrap;font-size:14.5px;line-height:1.45}
@@ -317,7 +323,7 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
   </div>
 
   <div class="panel" id="addPanel">
-    <h2>Add someone in the house</h2>
+    <h2 id="addHead">Add someone in the house</h2>
     <p class="sub2">Their name, their network, and the day the package runs out. The board sorts itself.
       Warid is Jazz now, and Telenor became Ufone on 1 July 2026, so pick the one that owns the number today.</p>
     <div class="f">
@@ -332,6 +338,7 @@ input:focus,select:focus{outline:none;border-color:var(--wine);box-shadow:0 0 0 
     <div class="btns">
       <button class="btn" id="addBtn">Put on the board</button>
       <button class="btn ghost" id="demoBtn">Show me an example family</button>
+      <button class="btn ghost" id="cancelEdit" hidden>Cancel</button>
     </div>
     <p class="note" id="hint"></p>
   </div>
@@ -510,13 +517,14 @@ function render(){
     var h="";
     for(i=0;i<s.length;i++){
       var p=s[i], k=daysTo(p.date), st=statusOf(k);
-      h+='<div class="row '+st.r+'" style="--nc:'+NET[p.net].c+'">'+
+      h+='<div class="row '+st.r+(p===editing?' editing':'')+'" style="--nc:'+NET[p.net].c+'">'+
          '<div><div class="nm">'+safe(p.name)+'</div>'+
          '<div class="sub"><b style="color:'+NET[p.net].c+'">'+safe(NET[p.net].name)+'</b>'+
             (NET[p.net].also?' <i style="opacity:.6;font-style:normal">/ '+safe(NET[p.net].also)+'</i>':'')+
             ' &middot; '+safe(p.pkg)+'</div>'+
          (p.code?'<a class="ussd" href="tel:'+encodeURIComponent(p.code)+
-            '">RENEW '+safe(p.code)+'</a>':'')+'</div>'+
+            '">RENEW '+safe(p.code)+'</a>':'')+
+         '<button class="ed" data-i="'+i+'" aria-label="Edit '+safe(p.name)+'">EDIT</button></div>'+
          '<div class="dt">'+fmtD(p.date)+'<br><span style="opacity:.55">'+rs(p.price)+'</span></div>'+
          '<div class="st '+st.c+'">'+st.t+
            (k<=0?'<button class="rnw" data-i="'+i+'">Renewed today</button>':'')+'</div>'+
@@ -531,7 +539,12 @@ function render(){
     var xs=host.querySelectorAll(".x");
     for(j=0;j<xs.length;j++) xs[j].addEventListener("click",function(){
       var nm=sorted()[+this.getAttribute("data-i")];
+      if(nm===editing) endEdit();
       people=people.filter(function(q){ return q!==nm }); if(!people.length) preview=false; hint(""); render();
+    });
+    var es=host.querySelectorAll(".ed");
+    for(j=0;j<es.length;j++) es[j].addEventListener("click",function(){
+      startEdit(sorted()[+this.getAttribute("data-i")]);
     });
   }
   money(); buildJourney();
@@ -588,6 +601,15 @@ function add(){
   var pk=v>=0?PKG[v].l:"Own package";
   if(!nm){ hint("Give them a name first, even just Ammi or Abbu."); $("pname").focus(); return }
   if(!d){ hint("Pick the day the package runs out."); $("pdate").focus(); return }
+  if(editing){
+    var e=editing, net=$("pnet").value, keep=(v<0&&net===e.net&&pkgIndex(e)<0);
+    e.name=nm; e.date=d; e.price=pr;
+    e.payer=($("ppayer").value||"Me").trim().slice(0,14)||"Me";
+    e.pkg=v>=0?PKG[v].l:(keep?e.pkg:"Own package");
+    e.code=v>=0?PKG[v].c:(keep?e.code:"");
+    e.net=net;
+    endEdit(); hint(poss(nm)+" details are saved."); render(); return;
+  }
   if(people.length>=12){ hint("Twelve numbers is enough for any house."); return }
   if(preview){ people=[]; preview=false }
   people.push({name:nm,net:$("pnet").value,pkg:pk,price:pr,date:d,
@@ -595,6 +617,33 @@ function add(){
   $("pname").value=""; defDate(); hint(""); render();
 }
 function hint(t){ $("hint").textContent=t }
+/* ---------------- edit a person in place ---------------- */
+var editing=null;
+function pkgIndex(p){ for(var i=0;i<PKG.length;i++) if(PKG[i].n===p.net&&PKG[i].l===p.pkg) return i; return -1 }
+function isoD(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0") }
+function startEdit(p){
+  if(!p) return;
+  editing=p;
+  $("pname").value=p.name; $("pnet").value=p.net; fillPkgs();
+  var k=pkgIndex(p); $("ppkg").value=String(k);
+  $("pprice").value=Math.round(p.price); $("pdate").value=isoD(p.date);
+  $("ppayer").value=p.payer||"";
+  $("addHead").textContent="Change "+poss(p.name)+" details";
+  $("addBtn").textContent="Save changes";
+  $("demoBtn").hidden=true; $("cancelEdit").hidden=false;
+  hint("Change anything, then press Save changes.");
+  render();
+  $("addPanel").scrollIntoView({behavior:"smooth",block:"start"});
+  setTimeout(function(){ try{ $("pname").focus({preventScroll:true}) }catch(e){ $("pname").focus() } },350);
+}
+function endEdit(){
+  if(!editing) return;
+  editing=null;
+  $("addHead").textContent="Add someone in the house";
+  $("addBtn").textContent="Put on the board";
+  $("demoBtn").hidden=false; $("cancelEdit").hidden=true;
+  $("pname").value=""; $("ppayer").value=""; fillPkgs(); defDate();
+}
 var shT=0;
 function shint(t){ var e=$("shint"); e.textContent=t; clearTimeout(shT);
   if(t) shT=setTimeout(function(){ e.textContent="" },6000) }
@@ -602,6 +651,7 @@ function flash(id,label){ var b=$(id), old=b.getAttribute("data-l")||b.textConte
   b.setAttribute("data-l",old); b.textContent=label; b.classList.add("okd");
   clearTimeout(b._t); b._t=setTimeout(function(){ b.textContent=old; b.classList.remove("okd") },2200) }
 function demo(){
+  endEdit();
   var base=today(), mk=function(off){ var d=new Date(base); d.setDate(d.getDate()+off); return d };
   people=[
     {name:"Ammi",  net:"jazz", pkg:"Monthly Internet 5GB", price:350, date:mk(4),  code:"*117*30#", payer:"Me"},
@@ -1223,7 +1273,8 @@ function boot(){
   $("demoBtn").addEventListener("click",demo);
   $("shareBtn").addEventListener("click",share);
   $("clearBtn").addEventListener("click",function(){
-    preview=false; people=[]; hint("Board cleared."); render(); save() });
+    endEdit(); preview=false; people=[]; hint("Board cleared."); render(); save() });
+  $("cancelEdit").addEventListener("click",function(){ endEdit(); hint(""); render() });
   $("pname").addEventListener("keydown",function(e){ if(e.key==="Enter") add() });
   $("linkBtn").addEventListener("click",shareLink);
   $("icsBtn").addEventListener("click",calPanel);
@@ -1235,7 +1286,7 @@ function boot(){
 }
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else boot();
 window.__le={gcal:gcal,calPanel:calPanel,shareLink:shareLink,render:render,demo:demo,card:card,money:money,pack:pack,unpack:unpack,ics:ics,
-  get preview(){return preview},
+  get preview(){return preview}, get editing(){return editing}, startEdit:startEdit,
   runMonth:runMonth,buildJourney:buildJourney,J:J,place:place,rest:rest,
   ledger:ledger,
   sayText:sayText,poss:poss,
